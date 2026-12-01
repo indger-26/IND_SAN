@@ -4331,6 +4331,7 @@ def rel_iqa():
 
     TAB_MUN_VI = restaurar_nomes_municipios(TAB_MUN_VI, 'MUNICÍPIO')
     TAB_MUN_ARSAL = restaurar_nomes_municipios(TAB_MUN_ARSAL, 'MUNICÍPIO')
+    TAB_MUN_NCONF_VI = restaurar_nomes_municipios(TAB_MUN_NCONF_VI, 'MUNICÍPIO')
 
 
 
