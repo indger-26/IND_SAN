@@ -2130,7 +2130,7 @@ def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, paramet
     prestadora_mun_iqe = prestadora_sigla + '_IQE_MUN'
     prestadora_plano_iqe = prestadora_sigla + '_IQE_PLANO'
 
-    prestadora_mun_ite = prestadora_sigla + '_MUN_ITE'
+    prestadora_mun_ite = prestadora_sigla + '_ITE_MUN'
 
     resposta_iqe = (
         supabase
