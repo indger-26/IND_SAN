@@ -1747,8 +1747,6 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
     ite_final = pd.DataFrame([{
         'ano contratual': ano_contratual,
         'trimestre': trimestre,
-        'municipio': 'TOTAL',
-        'municipio_code': None,
         'vec_vi': ite_mun_final['vec_vi'].sum(),
         'vec_reconsideracao_arsal': ite_mun_final['vec_reconsideracao_arsal'].sum(),
         'vec_desconsideracao_arsal': ite_mun_final['vec_desconsideracao_arsal'].sum(),
