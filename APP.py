@@ -1715,7 +1715,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
     # 4) VEC, VET e ITE ARSAL
     ite_mun_final['vec_arsal'] = ite_mun_final['vec_vi'] - ite_mun_final['vec_desconsideracao_arsal'] + ite_mun_final['vec_reconsideracao_arsal']
     ite_mun_final['vet_arsal'] = ite_mun_final['vet_vi'] - ite_mun_final['vet_desconsideracao_arsal'] + ite_mun_final['vet_reconsideracao_arsal']
-    ite_mun_final['ite_arsal'] = np.where(ite_mun_final['vec_arsal'] != 0, ite_mun_final['vet_arsal'] / ite_mun_final['vec_arsal'], np.nan)
+    ite_mun_final['ite'] = np.where(ite_mun_final['vec_arsal'] != 0, ite_mun_final['vet_arsal'] / ite_mun_final['vec_arsal'], np.nan)
     
     # 5) Latitude e longitude (mesmo padrão do plano_final_iqe, trocando 'cidade' por 'municipio')
     ite_mun_final['latitude'] = ite_mun_final.apply(
@@ -1740,7 +1740,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
         'ano_contratual', 'trimestre', 'municipio', 'municipio_code',
         'vec_vi', 'vec_reconsideracao_arsal', 'vec_desconsideracao_arsal', 'vec_arsal',
         'vet_vi', 'vet_reconsideracao_arsal', 'vet_desconsideracao_arsal', 'vet_arsal',
-        'ite_arsal', 'latitude', 'longitude', 'coordenada'
+        'ite', 'latitude', 'longitude', 'coordenada'
     ]]
 
 
