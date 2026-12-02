@@ -1709,7 +1709,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
         ite_mun_final[c] = ite_mun_final[c].fillna(0)
     
     # 3) Ano contratual e trimestre (vêm das variáveis)
-    ite_mun_final['ano contratual'] = ano_contratual
+    ite_mun_final['ano_contratual'] = ano_contratual
     ite_mun_final['trimestre'] = trimestre
     
     # 4) VEC, VET e ITE ARSAL
@@ -1737,7 +1737,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
     
     # 7) Ordem final das colunas
     ite_mun_final = ite_mun_final[[
-        'ano contratual', 'trimestre', 'municipio', 'municipio_code',
+        'ano_contratual', 'trimestre', 'municipio', 'municipio_code',
         'vec_vi', 'vec_reconsideracao_arsal', 'vec_desconsideracao_arsal', 'vec_arsal',
         'vet_vi', 'vet_reconsideracao_arsal', 'vet_desconsideracao_arsal', 'vet_arsal',
         'ite_arsal', 'latitude', 'longitude', 'coordenada'
@@ -1745,7 +1745,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
 
 
     ite_final = pd.DataFrame([{
-        'ano contratual': ano_contratual,
+        'ano_contratual': ano_contratual,
         'trimestre': trimestre,
         'vec_vi': ite_mun_final['vec_vi'].sum(),
         'vec_reconsideracao_arsal': ite_mun_final['vec_reconsideracao_arsal'].sum(),
