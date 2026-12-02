@@ -2259,14 +2259,14 @@ def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, paramet
             .execute()
         )
 
-        supabase.table(prestadora_mun_ite).insert(mun_ite.to_dict(orient="records")).execute()
+        supabase.table(prestadora_mun_ite).insert(ite_mun_final.to_dict(orient="records")).execute()
         supabase.table(prestadora_ite).insert(ite_final.to_dict(orient="records")).execute()
 
         vacuum_full_tabelas([prestadora_mun_ite])
 
     else:
 
-        supabase.table(prestadora_mun_ite).insert(mun_ite.to_dict(orient="records")).execute()
+        supabase.table(prestadora_mun_ite).insert(ite_mun_final.to_dict(orient="records")).execute()
         supabase.table(prestadora_ite).insert(ite_final.to_dict(orient="records")).execute()
     
 
