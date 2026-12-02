@@ -377,8 +377,11 @@ def ler_ajustar_arquivo ():
     iue_prest = float(infos_gerais.iloc[38, 1])
     iue_vi = float(infos_gerais.iloc[41, 1])
     iue_meta = float(infos_gerais.iloc[42, 1])
-    
 
+    ite_prest = float(infos_gerais.iloc[47, 1])
+    ite_vi = float(infos_gerais.iloc[50, 1])
+    ite_meta = float(infos_gerais.iloc[51, 1])
+    
   
   
   # TRATAMENTO - IQA
@@ -722,6 +725,17 @@ def ler_ajustar_arquivo ():
     plano_iqe_totais_ete = (plano_iqe_completo.groupby("ETE", as_index=False)[["plano", "desconsideracoes_arsal"]].sum())
 
 
+    # ITE
+    
+    ite_mun = pd.read_excel("ATT_SQL.xlsx", sheet_name="ITE_VEC_VET")
+  
+    ite_mun["municipio"] = (
+      ite_mun["municipio_code"]
+      .map(mapa_municipio_padrao)
+      .fillna(ite_mun["municipio"])
+    )
+
+
     # IUA - IUE
 
     if mes == "August":
@@ -742,11 +756,11 @@ def ler_ajustar_arquivo ():
       )
 
 
-    return prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, df_conferido, df_conferido_iqe, iua_iue_economias, iua_iue_evte, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta
+    return prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, df_conferido, df_conferido_iqe, iua_iue_economias, iua_iue_evte, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta, ite_prest, ite_vi, ite_meta, ite_mun
 
   else:
 
-    return prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, df_conferido, df_conferido_iqe, iua_iue_economias, iua_iue_evte, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta
+    return prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, df_conferido, df_conferido_iqe, iua_iue_economias, iua_iue_evte, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta, ite_prest, ite_vi, ite_meta, ite_mun
 
 
 
@@ -754,7 +768,7 @@ def ler_ajustar_arquivo ():
 
 # ELABORAÇÃO DAS TABELAS ALIMENTADAS AO BANCO DE DADOS
 
-def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, iua_iue_economias, iua_iue_evte, iua_meta, iue_meta):
+def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, iua_iue_economias, iua_iue_evte, iua_meta, iue_meta, ite_prest, ite_vi, ite_meta, ite_mun):
 
 
   # IQA
@@ -1675,6 +1689,84 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
     )
 
 
+
+    ite_mun_final = ite_mun.copy()
+
+    # 1) Converter colunas numéricas (vêm como texto com vírgula decimal, ex.: "1942,00")
+    cols_num = [
+        'vec_vi', 'vec_reconsideracao_arsal', 'vec_desconsideracao_arsal', 'id_vec_pond',
+        'vet_vi', 'vet_reconsideracao_arsal', 'vet_desconsideracao_arsal', 'id_vet_pond'
+    ]
+    for c in cols_num:
+        ite_mun_final[c] = pd.to_numeric(
+            ite_mun_final[c].astype(str).str.replace('.', '', regex=False).str.replace(',', '.', regex=False),
+            errors='coerce'
+        )
+    
+    # 2) Colunas vazias de desconsideração entram como 0 no cálculo
+    for c in ['vec_reconsideracao_arsal', 'vec_desconsideracao_arsal',
+              'vet_reconsideracao_arsal', 'vet_desconsideracao_arsal']:
+        ite_mun_final[c] = ite_mun_final[c].fillna(0)
+    
+    # 3) Ano contratual e trimestre (vêm das variáveis)
+    ite_mun_final['ano contratual'] = ano_contratual
+    ite_mun_final['trimestre'] = trimestre
+    
+    # 4) VEC, VET e ITE ARSAL
+    ite_mun_final['vec_arsal'] = ite_mun_final['vec_vi'] - ite_mun_final['vec_desconsideracao_arsal'] + ite_mun_final['vec_reconsideracao_arsal']
+    ite_mun_final['vet_arsal'] = ite_mun_final['vet_vi'] - ite_mun_final['vet_desconsideracao_arsal'] + ite_mun_final['vet_reconsideracao_arsal']
+    ite_mun_final['ite_arsal'] = np.where(ite_mun_final['vec_arsal'] != 0, ite_mun_final['vet_arsal'] / ite_mun_final['vec_arsal'], np.nan)
+    
+    # 5) Latitude e longitude (mesmo padrão do plano_final_iqe, trocando 'cidade' por 'municipio')
+    ite_mun_final['latitude'] = ite_mun_final.apply(
+        lambda row: lat_long[lat_long['cidade'] == row['municipio']]['latitude'].values[0]
+        if any(lat_long['cidade'] == row['municipio']) else None,
+        axis=1
+    )
+    ite_mun_final['longitude'] = ite_mun_final.apply(
+        lambda row: lat_long[lat_long['cidade'] == row['municipio']]['longitude'].values[0]
+        if any(lat_long['cidade'] == row['municipio']) else None,
+        axis=1
+    )
+    
+    # 6) Coordenada (string "lat,long")
+    ite_mun_final['coordenada'] = ite_mun_final.apply(
+        lambda r: f"{r['latitude']},{r['longitude']}" if pd.notna(r['latitude']) and pd.notna(r['longitude']) else None,
+        axis=1
+    )
+    
+    # 7) Ordem final das colunas
+    ite_mun_final = ite_mun_final[[
+        'ano contratual', 'trimestre', 'municipio', 'municipio_code',
+        'vec_vi', 'vec_reconsideracao_arsal', 'vec_desconsideracao_arsal', 'vec_arsal',
+        'vet_vi', 'vet_reconsideracao_arsal', 'vet_desconsideracao_arsal', 'vet_arsal',
+        'ite_arsal', 'latitude', 'longitude', 'coordenada'
+    ]]
+
+
+    ite_final = pd.DataFrame([{
+        'ano contratual': ano_contratual,
+        'trimestre': trimestre,
+        'municipio': 'TOTAL',
+        'municipio_code': None,
+        'vec_vi': ite_mun_final['vec_vi'].sum(),
+        'vec_reconsideracao_arsal': ite_mun_final['vec_reconsideracao_arsal'].sum(),
+        'vec_desconsideracao_arsal': ite_mun_final['vec_desconsideracao_arsal'].sum(),
+        'vec_arsal': ite_mun_final['vec_arsal'].sum(),
+        'vet_vi': ite_mun_final['vet_vi'].sum(),
+        'vet_reconsideracao_arsal': ite_mun_final['vet_reconsideracao_arsal'].sum(),
+        'vet_desconsideracao_arsal': ite_mun_final['vet_desconsideracao_arsal'].sum(),
+        'vet_arsal': ite_mun_final['vet_arsal'].sum(),
+    }])
+
+    ite_final['ite'] = np.where(ite_final['vec_arsal'] != 0, ite_final['vet_arsal'] / ite_final['vec_arsal'], np.nan)
+
+    ite_final['ite_prest'] = ite_prest
+    ite_final['ite_vi'] = ite_vi
+    ite_final['ite_meta'] = ite_meta
+    
+
+
     iua_iue_analise = "x"
 
 
@@ -1881,7 +1973,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
     iua_iue_analise_arsal = iua_iue_analise_arsal.drop(columns=['municipio_norm'])
 
     
-    return realizados, parametros, mun, plano_final, iqa_final, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, iua_iue_analise_vi, iua_iue_analise_arsal
+    return realizados, parametros, mun, plano_final, iqa_final, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, iua_iue_analise_vi, iua_iue_analise_arsal, ite_mun_final, ite_final
 
   else:
 
@@ -1893,7 +1985,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
 
 # ATUALIZAÇÃO DO BANCO DE DADOS
 
-def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, parametros, mun, plano_final, iqa_final, iqe_detalhado, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, trimestre, ano_contratual, iua_iue_analise_arsal, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta):
+def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, parametros, mun, plano_final, iqa_final, iqe_detalhado, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, trimestre, ano_contratual, iua_iue_analise_arsal, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta, ite_mun_final, ite_final):
 
   prestadora_iqa = prestadora_sigla + '_IQA'
 
@@ -2025,10 +2117,14 @@ def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, paramet
 
 
     prestadora_iqe = prestadora_sigla + '_IQE'
+    prestadora_ite = prestadora_sigla + '_ITE'
+
 
     resposta_iqe = supabase.table(prestadora_iqe).select("*").execute()
+    resposta_ite = supabase.table(prestadora_ite).select("*").execute()
 
     df_iqe = pd.DataFrame(resposta_iqe.data)
+    df_ite = pd.DataFrame(resposta_ite.data)
 
     prestadora_detalhado_iqe = prestadora_sigla + '_IQE_DETALHADO'
     prestadora_realizados_iqe = prestadora_sigla + '_IQE_REALIZADOS'
@@ -2036,9 +2132,20 @@ def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, paramet
     prestadora_mun_iqe = prestadora_sigla + '_IQE_MUN'
     prestadora_plano_iqe = prestadora_sigla + '_IQE_PLANO'
 
+    prestadora_mun_ite = prestadora_sigla + '_MUN_ITE'
+
     resposta_iqe = (
         supabase
         .table(prestadora_detalhado_iqe)
+        .select("id")
+        .eq("trimestre", trimestre)
+        .eq("ano_contratual", ano_contratual)
+        .execute()
+    )
+
+    resposta_ite = (
+        supabase
+        .table(prestadora_ite)
         .select("id")
         .eq("trimestre", trimestre)
         .eq("ano_contratual", ano_contratual)
@@ -2115,6 +2222,7 @@ def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, paramet
           prestadora_detalhado_iqe,
           prestadora_plano_iqe,
         ])
+    
 
 
     else:
@@ -2132,6 +2240,37 @@ def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, paramet
         supabase.table(prestadora_mun_iqe).insert(mun_iqe.to_dict(orient="records")).execute()
         supabase.table(prestadora_plano_iqe).insert(plano_final_iqe.to_dict(orient="records")).execute()
         supabase.table(prestadora_iqe).insert(iqe_final.to_dict(orient="records")).execute()
+
+
+    if resposta_ite.data:
+
+        (
+            supabase
+            .table(prestadora_mun_ite)
+            .delete()
+            .eq("trimestre", trimestre)
+            .eq("ano_contratual", ano_contratual)
+            .execute()
+        )
+        (
+            supabase
+            .table(prestadora_ite)
+            .delete()
+            .eq("trimestre", trimestre)
+            .eq("ano_contratual", ano_contratual)
+            .execute()
+        )
+
+        supabase.table(prestadora_mun_ite).insert(mun_ite.to_dict(orient="records")).execute()
+        supabase.table(prestadora_ite).insert(ite_final.to_dict(orient="records")).execute()
+
+        vacuum_full_tabelas([prestadora_mun_ite])
+
+    else:
+
+        supabase.table(prestadora_mun_ite).insert(mun_ite.to_dict(orient="records")).execute()
+        supabase.table(prestadora_ite).insert(ite_final.to_dict(orient="records")).execute()
+    
 
     if mes == "August":
 
@@ -2304,6 +2443,8 @@ def backup_bd (prestadora_sigla):
       "BRK_IQE",
       "IUA_IUE_BRK",
       "IUA_IUE_ANALISE_BRK",
+      "BRK_ITE_MUN",
+      "BRK_ITE",
     ]
 
   if prestadora_sigla == "ADS":
@@ -2324,6 +2465,8 @@ def backup_bd (prestadora_sigla):
       "ADS_IQE",
       "IUA_IUE_ADS",
       "IUA_IUE_ANALISE_ADS",
+      "ADS_ITE_MUN",
+      "ADS_ITE",
     ]
 
   if prestadora_sigla == "VAA":
@@ -2344,6 +2487,8 @@ def backup_bd (prestadora_sigla):
       "VAA_IQE",
       "IUA_IUE_VAA",
       "IUA_IUE_ANALISE_VAA",
+      "VAA_ITE_MUN",
+      "VAA_ITE",
     ]
 
     
@@ -10056,14 +10201,14 @@ def rel_iqa_iqe():
 def MAIN ():
 
     
-  prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, df_conferido, df_conferido_iqe, iua_iue_economias, iua_iue_evte, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta = ler_ajustar_arquivo ()
+  prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, df_conferido, df_conferido_iqe, iua_iue_economias, iua_iue_evte, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta, ite_prest, ite_vi, ite_meta, ite_mun = ler_ajustar_arquivo ()
     
   
   print (plano_iqe_totais_parametros)
 
   if mes == "November" or mes == "February" or mes == "May" or mes == "August":
 
-    realizados, parametros, mun, plano_final, iqa_final, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, iua_iue_analise_vi, iua_iue_analise_arsal = criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, iua_iue_economias, iua_iue_evte, iua_meta, iue_meta)
+    realizados, parametros, mun, plano_final, iqa_final, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, iua_iue_analise_vi, iua_iue_analise_arsal, ite_mun_final, ite_final = criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, iua_iue_economias, iua_iue_evte, iua_meta, iue_meta, ite_prest, ite_vi, ite_meta, ite_mun)
 
     print (realizados)
     print (parametros)
@@ -10071,7 +10216,7 @@ def MAIN ():
     print (plano_final)
     print (iqa_final)
 
-    alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, parametros, mun, plano_final, iqa_final, iqe_detalhado, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, trimestre, ano_contratual, iua_iue_analise_arsal, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta)
+    alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, parametros, mun, plano_final, iqa_final, iqe_detalhado, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, trimestre, ano_contratual, iua_iue_analise_arsal, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta, ite_mun_final, ite_final)
     backup_bd (prestadora_sigla)
     graf_iqa_iqe (prestadora_sigla, mes, ano_contratual) # TEMPORAIS
     nc_nr (prestadora_sigla, mes, ano_contratual) # TEMPORAIS
@@ -10102,8 +10247,8 @@ def MAIN ():
     iue_vi = 0
     iue_meta = 0
 
-    realizados, parametros, mun, plano_final, iqa_final = criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, iua_iue_economias, iua_iue_evte, iua_meta, iue_meta)
-    alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, parametros, mun, plano_final, iqa_final, iqe_detalhado, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, trimestre, ano_contratual, iua_iue_analise_arsal, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta)
+    realizados, parametros, mun, plano_final, iqa_final = criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, iua_iue_economias, iua_iue_evte, iua_meta, iue_meta, ite_prest, ite_vi, ite_meta, ite_mun)
+    alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, parametros, mun, plano_final, iqa_final, iqe_detalhado, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, trimestre, ano_contratual, iua_iue_analise_arsal, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta, ite_mun_final, ite_final)
     backup_bd (prestadora_sigla)
     graf_iqa_iqe (prestadora_sigla, mes, ano_contratual) # TEMPORAIS
     nc_nr (prestadora_sigla, mes, ano_contratual) # TEMPORAIS
