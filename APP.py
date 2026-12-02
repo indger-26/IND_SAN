@@ -2240,6 +2240,12 @@ def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, paramet
         supabase.table(prestadora_iqe).insert(iqe_final.to_dict(orient="records")).execute()
 
 
+    ite_mun_final = ite_mun_final.replace([np.inf, -np.inf], np.nan)
+    ite_final = ite_final.replace([np.inf, -np.inf], np.nan)
+
+    ite_mun_final = ite_mun_final.astype(object).where(pd.notnull(ite_mun_final), None)
+    ite_final = ite_final.astype(object).where(pd.notnull(ite_final), None)
+    
     if resposta_ite.data:
 
         (
