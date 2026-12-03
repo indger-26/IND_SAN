@@ -492,6 +492,10 @@ def ler_ajustar_arquivo ():
     iue_prest = "x"
     iue_vi = "x"
     iue_meta = "x"
+    ite_prest = "x"
+    ite_vi = "x"
+    ite_meta = "x"
+    ite_mun = "x"
 
 
 
