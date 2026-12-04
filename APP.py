@@ -3,33 +3,12 @@
 import re
 import traceback
 import pandas as pd
-import itertools
-from datetime import datetime
-from supabase import create_client, Client
-import os
-from docx.oxml.ns import qn
-import streamlit as st
-import matplotlib.pyplot as plt
 import numpy as np
 from pandas.plotting import table
 import dataframe_image as dfi
 from PIL import Image
 from matplotlib.font_manager import FontProperties
 from docx.shared import Inches
-import textwrap
-import unicodedata
-from unidecode import unidecode
-import gdown
-from IPython.display import display, Javascript
-import time
-import random
-import openpyxl
-from docx import Document
-from docx.shared import Pt, RGBColor, Cm
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml.ns import qn
-from docx.oxml import OxmlElement
-from docx.enum.table import WD_ALIGN_VERTICAL
 import streamlit as st
 from dotenv import load_dotenv
 import psycopg2
@@ -144,21 +123,7 @@ def ler_ajustar_arquivo ():
   plano_iqe["cidade"] = (
     plano_iqe["cidade_code"]
     .map(mapa_municipio_padrao)
-    .fillna(plano_iqe["cidade"])
-  )
 
-  plano_iqe["ETE"] = (
-      plano_iqe["ete_code"]
-      .map(mapa_ete_padrao)
-      .fillna(plano_iqe["ETE"])
-  )
-
-
-  plano_iqe["parametros"] = (
-      plano_iqe["parametros_code"]
-      .map(mapa_iqe_padrao)
-      .fillna(plano_iqe["parametros"])
-  )
 
 
   # Apagar colunas codificadas e outras colunas para os posteriores processamentos
@@ -167,7 +132,6 @@ def ler_ajustar_arquivo ():
   iqe_detalhado = iqe_detalhado.drop(columns=["analise_code", "cidade_code", "ete_code"])
 
   plano = plano.drop(columns=["parametros_code", "cidade_code", "saa_code"])
-  plano_iqe = plano_iqe.drop(columns=["parametros_code", "cidade_code", "ete_code"])
 
 
   ########################### NOVO #################################################
@@ -183,25 +147,11 @@ def ler_ajustar_arquivo ():
 
   # RECLASSIFICAR CONFORMIDADE PARA ÁGUA BRUTA
 
-  def _norm_txt(s):
-      """Minúsculo, sem acento, sem pontuação e sem espaços duplicados."""
-      s = "".join(
-          c for c in unicodedata.normalize("NFKD", str(s))
-          if not unicodedata.combining(c)
-      )
+
       s = re.sub(r"[^a-z0-9]+", " ", s.lower())
       return s.strip()
 
-  def _eh_agua_bruta(serie):
-      """
-      True para 'Captação Superficial' / 'Captação Subterrânea' e variações:
-      maiúsculas/minúsculas, sem acento, espaços extras, hífen/underscore,
-      'Captacao Superficial', 'CAPTAÇÃO SUBTERRANEA', 'Superficial (Captação)' etc.
-      """
-      t = serie.map(_norm_txt)
-      return (
-          t.str.contains(r"\bcapt\w*.*\b(superf\w*|subter\w*)", regex=True, na=False)
-          | t.str.contains(r"\b(superf\w*|subter\w*).*\bcapt\w*", regex=True, na=False)
+
       )
 
   def _achar_coluna(df_, nome_alvo="tipoamostra"):
@@ -224,18 +174,7 @@ def ler_ajustar_arquivo ():
       vmps[col] = (
           vmps[col].astype(str).str.strip()
           .str.replace(",", ".", regex=False)
-          .replace({"SV": np.nan, "sv": np.nan, "nan": np.nan, "": np.nan})
-      )
-      vmps[col] = pd.to_numeric(vmps[col], errors="coerce")
-   
-  # ---------- Merge com indicator (quais parâmetros existem no VMPS) ----------
-  df = iqa_detalhado.merge(
-      vmps[["PARAMETRO", "V_MIN", "V_MAX"]].drop_duplicates("PARAMETRO"),
-      left_on="analise",
-      right_on="PARAMETRO",
-      how="left",
-      indicator=True,
-  )
+
    
   # ---------- Variáveis de apoio ----------
   # Valor numérico da coluna "valor" (sem sobrescrevê-la)
@@ -243,12 +182,7 @@ def ler_ajustar_arquivo ():
   val_txt = df["valor"].astype(str).str.strip().str.lower()
    
   # Texto/número da coluna "resultado" (calculados ANTES de sobrescrevê-la)
-  res_txt = df["resultado"].astype(str).str.strip().str.lower()
-  res_num = pd.to_numeric(res_txt.str.replace(",", ".", regex=False), errors="coerce")
-   
-  # Só confere linhas cujo "expurgos" seja diferente de "EXPURGAR"
-  # (ignora espaços e maiúsculas/minúsculas; vazio/NaN também é conferido)
-  nao_expurgar = df["expurgos"].astype(str).str.strip().str.upper() != "EXPURGAR"
+
    
   # Unidade vazia (NaN, "", espaços, "nan" ou "none")
   sem_unidade = (
@@ -258,29 +192,7 @@ def ler_ajustar_arquivo ():
    
   # ---------- Coliformes totais / E. coli ----------
   # eh_coli = "é coliforme" (sem misturar com expurgo)
-  eh_coli = df["analise"].astype(str).str.contains(
-      r"coliformes?\s+totais|\be\.?\s*coli\b|escherichia",
-      case=False, regex=True, na=False,
-  )
-  # coli_conferir = "é coliforme E deve ser conferido"
-  coli_conferir = eh_coli & nao_expurgar
-   
-  ausente = res_txt.isin(["ausente", "ausentes"]) | val_txt.isin(["ausente", "ausentes"])
-  presente = res_txt.isin(["presente", "presentes"]) | val_txt.isin(["presente", "presentes"])
-  zero = (res_num == 0) | (val_num == 0)
-  um = (res_num == 1) | (val_num == 1)
-   
-  # Conforme: "Ausente"/"Ausentes" ou 0 sem unidade
-  conforme_coli = ausente | (zero & sem_unidade)
-  # Não Conforme: "Presente"/"Presentes" ou 1 sem unidade
-  nao_conforme_coli = presente | (um & sem_unidade)
-   
-  # ---------- Demais parâmetros numéricos (VMPS) ----------
-  conferir = (
-      (df["_merge"] == "both")
-      & val_num.notna()
-      & ~eh_coli          # coliformes têm regra própria
-      & nao_expurgar
+
   )
    
   # SV (NaN) = sem limite naquele lado
@@ -319,234 +231,7 @@ def ler_ajustar_arquivo ():
    
   # ---------- Flag de reclassificação ----------
   # True só onde o resultado realmente mudou
-  def _classe(s):
-      t = (s.astype(str).str.strip().str.lower()
-            .map(lambda x: "".join(c for c in unicodedata.normalize("NFKD", x) if not unicodedata.combining(c))))
-      return t.map({"conforme": "C", "nao conforme": "NC"})   # qualquer outra coisa vira NaN
   
-  classe_antes  = _classe(resultado_original)
-  classe_depois = _classe(df["resultado"])
-  
-  df["Reclassificado ARSAL?"] = classe_antes.notna() & classe_depois.notna() & (classe_antes != classe_depois)
-   
-  # ---------- Remove colunas auxiliares ----------
-  df_conferido = df.drop(columns=["PARAMETRO", "V_MIN", "V_MAX", "_merge"])
-   
-  iqa_detalhado = df_conferido.drop(
-      columns=["Reclassificado ARSAL?", "conformidade_vi"],
-      errors="ignore",   # não quebra se "conformidade_vi" não existir
-  )
-  # buffer = BytesIO()
-  # with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-  #     df.to_excel(writer, index=False, sheet_name="Conferido")
-  # buffer.seek(0)
-
-
-
-  prestadora_sigla = infos_gerais.iloc[0, 1]
-
-  if prestadora_sigla == "BRK":
-    prestadora = "BRK Ambiental"
-  elif prestadora_sigla == "ADS":
-    prestadora = "Conasa Águas do Sertão"
-  else:
-    prestadora = "Verde Ambiental Alagoas"
-
-  ano = infos_gerais.iloc[1, 1]
-
-  ano_contratual = infos_gerais.iloc[2, 1]
-
-  mes = infos_gerais.iloc[3, 1]
-
-  trimestre = infos_gerais.iloc[4, 1]
-
-  iqa_prest = infos_gerais.iloc[7, 1]
-  iqa_vi = infos_gerais.iloc[10, 1]
-  iqa_meta = infos_gerais.iloc[11, 1]
-
-  if mes == "November" or mes == "February" or mes == "May" or mes == "August":
-
-    iqe_prest = float(infos_gerais.iloc[18, 1])
-    iqe_vi = float(infos_gerais.iloc[21, 1])
-    iqe_meta = float(infos_gerais.iloc[22, 1])
-
-    iua_prest = float(infos_gerais.iloc[29, 1])
-    iua_vi = float(infos_gerais.iloc[32, 1])
-    iua_meta = float(infos_gerais.iloc[33, 1])
-
-    iue_prest = float(infos_gerais.iloc[38, 1])
-    iue_vi = float(infos_gerais.iloc[41, 1])
-    iue_meta = float(infos_gerais.iloc[42, 1])
-
-    ite_prest = float(infos_gerais.iloc[47, 1])
-    ite_vi = float(infos_gerais.iloc[50, 1])
-    ite_meta = float(infos_gerais.iloc[51, 1])
-    
-  
-  
-  # TRATAMENTO - IQA
-
-  pos = iqa_detalhado.columns.get_loc("valor")
-  iqa_detalhado.insert(pos + 1, "mes", mes)
-  iqa_detalhado.insert(pos + 2, "ano", ano)
-
-  iqa_detalhado.to_csv('iqa_detalhado.csv', index=False)
-
-  plano["Parâmetros"] = plano["Parâmetros"].replace({
-      "Cor": "Cor Aparente",
-      "Cor aparente": "Cor Aparente",
-      "Coliformes totais": "Coliformes Totais",
-      "Escherichia Coli": "Escherichia coli",
-      "Cloro Residual Livre": "Cloro residual livre",
-      "Residual de Cloro Livre": "Cloro residual livre",
-      "Residual de cloro livre": "Cloro residual livre"
-  })
-
-  parametros_principais = [
-      "Turbidez",
-      "Cor Aparente",
-      "pH",
-      "Cloro residual livre",
-      "Coliformes Totais",
-      "Escherichia coli"
-  ]
-
-  plano["Parâmetros"] = plano["Parâmetros"].apply(
-      lambda x: x if x in parametros_principais else "Demais Parâmetros"
-  )
-
-  colunas_chave = ["Cidade", "Parâmetros", "SAA"]
-  plano_agrupado = plano.groupby(colunas_chave, as_index=False)[["PLANO", "DESCONSIDERACOES - ARSAL", "RECONSIDERACOES - ARSAL"]].sum()
-
-  plano_agrupado.insert(0, "MES", mes)
-  plano_agrupado.insert(1, "ANO", ano)
-
-  municipios = plano_agrupado["Cidade"].unique()
-  saas = plano_agrupado["SAA"].unique()
-
-  combinacoes_principais = pd.DataFrame(
-      list(itertools.product([mes], [ano], municipios, parametros_principais, saas)),
-      columns=["MES", "ANO", "Cidade", "Parâmetros", "SAA"]
-  )
-
-  plano_principais = pd.merge(combinacoes_principais, plano_agrupado,
-                          on=["MES", "ANO", "Cidade", "Parâmetros", "SAA"],
-                          how="left")
-
-  plano_principais["PLANO"] = plano_principais["PLANO"].fillna(0)
-  plano_principais["DESCONSIDERACOES - ARSAL"] = plano_principais["DESCONSIDERACOES - ARSAL"].fillna(0)  # NOVO
-  plano_principais["RECONSIDERACOES - ARSAL"] = plano_principais["RECONSIDERACOES - ARSAL"].fillna(0)  # NOVO
-  
-  plano_demais = plano_agrupado[plano_agrupado["Parâmetros"] == "Demais Parâmetros"]
-
-  plano_completo = pd.concat([plano_principais, plano_demais], ignore_index=True)
-
-  plano_dados_tratados = plano_completo.copy()
-
-  plano_dados_tratados = plano_dados_tratados[
-      ~(
-          plano_dados_tratados["PLANO"].fillna(0).eq(0)
-          &
-          plano_dados_tratados["DESCONSIDERACOES - ARSAL"].fillna(0).eq(0)
-          &
-          plano_dados_tratados["RECONSIDERACOES - ARSAL"].fillna(0).eq(0)
-      )
-  ]
-
-  plano_dados_tratados["PLANO"] = plano_dados_tratados["PLANO"].astype("Int64")
-  plano_dados_tratados["DESCONSIDERACOES - ARSAL"] = plano_dados_tratados["DESCONSIDERACOES - ARSAL"].astype("Int64")
-  plano_dados_tratados["RECONSIDERACOES - ARSAL"] = plano_dados_tratados["RECONSIDERACOES - ARSAL"].astype("Int64")
-
-  plano_totais_municipio = (plano_completo.groupby("Cidade", as_index=False)[["PLANO", "DESCONSIDERACOES - ARSAL", "RECONSIDERACOES - ARSAL"]].sum())
-
-  plano_totais_municipio["PLANO"] = plano_totais_municipio["PLANO"].astype("Int64")
-  plano_totais_municipio["DESCONSIDERACOES - ARSAL"] = plano_totais_municipio["DESCONSIDERACOES - ARSAL"].astype("Int64")
-  plano_totais_municipio["RECONSIDERACOES - ARSAL"] = plano_totais_municipio["RECONSIDERACOES - ARSAL"].astype("Int64")
-
-  plano_totais_parametros = (plano_completo.groupby("Parâmetros", as_index=False)[["PLANO", "DESCONSIDERACOES - ARSAL", "RECONSIDERACOES - ARSAL"]].sum())
-
-  plano_totais_parametros["PLANO"] = plano_totais_parametros["PLANO"].astype("Int64")
-  plano_totais_parametros["DESCONSIDERACOES - ARSAL"] = plano_totais_parametros["DESCONSIDERACOES - ARSAL"].astype("Int64")
-  plano_totais_parametros["RECONSIDERACOES - ARSAL"] = plano_totais_parametros["RECONSIDERACOES - ARSAL"].astype("Int64")
-
-  plano_totais_saa = (plano_completo.groupby("SAA", as_index=False)[["PLANO", "DESCONSIDERACOES - ARSAL", "RECONSIDERACOES - ARSAL"]].sum())
-
-  
-
-  if mes != "November" and mes != "February" and mes != "May" and mes != "August":
-
-    iqe_prest = "x"
-    iqe_vi = "x"
-    iqe_meta = "x"
-    iqe_detalhado = "x"
-    plano_iqe_completo = "x"
-    plano_iqe_totais_municipio = "x"
-    plano_iqe_totais_parametros = "x"
-    iqe_detalhado2 = "x"
-    df_conferido_iqe = "x"
-    iua_iue_economias = "x"
-    iua_iue_evte = "x"
-    iua_prest = "x"
-    iua_vi = "x"
-    iua_meta = "x"
-    iue_prest = "x"
-    iue_vi = "x"
-    iue_meta = "x"
-    ite_prest = "x"
-    ite_vi = "x"
-    ite_meta = "x"
-    ite_mun = "x"
-
-
-
-  # TRATAMENTO - IQE
-
-  if mes == "November" or mes == "February" or mes == "May" or mes == "August":
-
-
-
-    
-
-    def sem_acento(s):
-        return "".join(
-            c for c in unicodedata.normalize("NFKD", str(s))
-            if not unicodedata.combining(c)
-        )
-    
-    
-    def aplicar_remocao_dbo(
-        df,
-        col_analise="analise",
-        col_ete="ETE",
-        col_es="entrada_saida",
-        col_valor="valor",
-        col_expurgos="expurgos",
-        chaves_extras=None,        # ex.: ["data_coleta"] para parear entrada/saída da mesma coleta
-        limite_saida=120,          # só aplica se DBO de saída for superior a este valor
-        remocao_minima=0.60,       # 60%
-    ):
-        """
-        Para cada ETE, calcula a remoção de DBO = (entrada - saída) / entrada.
-        Se a DBO de saída for > 120, a linha de SAÍDA recebe:
-          - "Conforme" se remoção >= 60%
-          - "Não Conforme" caso contrário
-        Retorna o df com a coluna 'resultado' atualizada.
-        """
-        df = df.copy()
-        df["resultado"] = df["resultado"].astype(object)
-    
-        chaves = [col_ete] + (chaves_extras or [])
-    
-        # Identificações (ignora acento e caixa)
-        analise_norm = df[col_analise].map(sem_acento).str.strip().str.upper()
-        es_norm = df[col_es].map(sem_acento).str.strip().str.upper()
-    
-        eh_dbo = analise_norm.str.contains(r"\bDBO|DEMANDA BIOQUIMICA", regex=True, na=False)
-        val = pd.to_numeric(df[col_valor], errors="coerce")
-        nao_expurgar = df[col_expurgos].astype(str).str.strip().str.upper() != "EXPURGAR"
-    
-        base = eh_dbo & val.notna() & nao_expurgar
-        eh_entrada = base & (es_norm == "ENTRADA")
         eh_saida = base & (es_norm == "SAIDA")
     
         # DBO de entrada por ETE (média, caso haja mais de uma linha)
@@ -623,83 +308,7 @@ def ler_ajustar_arquivo ():
         & jusante_saida_iqe
     )
     
-    # Regra: SV (NaN) = sem limite naquele lado
-    atende_min_iqe = df_iqe["V_MIN"].isna() | (val_num_iqe >= df_iqe["V_MIN"])
-    atende_max_iqe = df_iqe["V_MAX"].isna() | (val_num_iqe <= df_iqe["V_MAX"])
-    conforme_iqe = atende_min_iqe & atende_max_iqe
-    
-    # ---------- Escrita na coluna resultado ----------
-    df_iqe["resultado"] = df_iqe["resultado"].astype(object)
-    resultado_original_iqe = df_iqe["resultado"].copy()
-    
-    df_iqe.loc[conferir_iqe & conforme_iqe, "resultado"] = "Conforme"
-    df_iqe.loc[conferir_iqe & ~conforme_iqe, "resultado"] = "Não Conforme"
-
-
-    # >>> NOVO: análises que não constam no VMPS = Conforme
-
-    fora_vmps_iqe = (df_iqe["_merge"] == "left_only") & nao_expurgar_iqe
-    df_iqe.loc[fora_vmps_iqe, "resultado"] = "Conforme"
-    
-
-    # >>> NOVO: remoção de DBO
-    df_iqe = aplicar_remocao_dbo(df_iqe)
-    
-
-    
-    # alterado: True só onde o resultado realmente mudou
-    df_iqe["Reclassificado ARSAL?"] = ~(
-        (df_iqe["resultado"] == resultado_original_iqe)
-        | (df_iqe["resultado"].isna() & resultado_original_iqe.isna())
-    )
-    
-    # Remove colunas auxiliares e salva
-    df_conferido_iqe = df_iqe.drop(columns=["PARAMETRO", "V_MIN", "V_MAX", "_merge"])  # mantém "alterado"
-    
-    iqe_detalhado = df_conferido_iqe.drop(columns=["Reclassificado ARSAL?", "entrada_saida", "conformidade_vi"])
-
-
-    
-
-
-    pos_iqe = iqe_detalhado.columns.get_loc("id_amostra")
-
-    iqe_detalhado.insert(pos_iqe + 1, "trimestre", trimestre)
-    iqe_detalhado.insert(pos_iqe + 2, "ano_contratual", ano_contratual)
-
-    plano_iqe["parametros"] = plano_iqe["parametros"].replace({
-      "DBO - 5 dias": "DBO",
-      "Óleos e Graxas Totais": "Óleos e Graxas",
-      "Oxigênio Dissolvido": "OD"
-    })
-
-    parametros_principais_iqe = [
-      "DBO",
-      "DQO",
-      "Materiais Flutuantes",
-      "Temperatura",
-      "pH",
-      "Óleos e Graxas",
-      "OD"
-    ]
-
-    plano_iqe["parametros"] = plano_iqe["parametros"].apply(
-        lambda x: x if x in parametros_principais_iqe else "Demais Parâmetros"
-    )
-
-    iqe_detalhado2 = iqe_detalhado.copy()
-
-    iqe_detalhado2["analise"] = iqe_detalhado2["analise"].apply(
-        lambda x: x if x in parametros_principais_iqe else "Demais Parâmetros"
-    )
-
-    colunas_chave_iqe = ["cidade", "parametros", "ETE"]
-    plano_iqe_agrupado = plano_iqe.groupby(colunas_chave_iqe, as_index=False)[["plano", "desconsideracoes_arsal"]].sum()
-
-    plano_iqe_agrupado.insert(0, "trimestre", trimestre)
-    plano_iqe_agrupado.insert(1, "ano_contratual", ano_contratual)
-
-    municipios = plano_iqe_agrupado["cidade"].unique()
+  dade"].unique()
     sess = plano_iqe_agrupado["ETE"].unique()
 
     combinacoes_principais_iqe = pd.DataFrame(
@@ -787,94 +396,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
   realizados = plano_totais_parametros
 
   meses_en = {
-      'January': 1, 'February': 2, 'March': 3, 'April': 4,
-      'May': 5, 'June': 6, 'July': 7, 'August': 8,
-      'September': 9, 'October': 10, 'November': 11, 'December': 12
-  }
-
-  mes_numero = meses_en[mes]
-  data = datetime(ano, mes_numero, 1)
-
-  mes_ano = data.strftime('%d/%m/%Y')
-
-  realizados.insert(0, 'ano', ano)
-  realizados.insert(1, 'mes', mes)
-  realizados.insert(2, 'mes_ano', mes_ano)
-
-  #realizados = realizados.drop(columns=['DESCONSIDERACOES - ARSAL', 'RECONSIDERACOES - ARSAL'])
-  realizados["plano_ajustado"] = realizados ["PLANO"] - realizados ["DESCONSIDERACOES - ARSAL"] + realizados ["RECONSIDERACOES - ARSAL"] 
-
-  realizados = realizados.rename(columns={'Parâmetros': 'parametros'})
-  realizados = realizados.rename(columns={'PLANO': 'plano_de_amostragem'})
-
-  realizados['analises_realizadas'] = realizados.apply(
-    lambda row: (
-        "" if (
-            iqa_detalhado[
-                (iqa_detalhado['ano'] == row['ano']) &
-                (iqa_detalhado['mes'] == row['mes']) &
-                (
-                    ~iqa_detalhado['analise'].isin(["Turbidez", "Cor Aparente", "pH", "Coliformes Totais", "Escherichia coli"])
-                    if row['parametros'] == "Demais Parâmetros"
-                    else iqa_detalhado['analise'] == row['parametros']
-                )
-            ]['mes'].notna().sum()
-        ) == 1 else (
-            iqa_detalhado[
-                (iqa_detalhado['mes'] == row['mes']) &
-                (iqa_detalhado['ano'] == row['ano']) &
-                (
-                    ~iqa_detalhado['analise'].isin(["Turbidez", "Cor Aparente", "pH", "Coliformes Totais", "Escherichia coli"])
-                    if row['parametros'] == "Demais Parâmetros"
-                    else iqa_detalhado['analise'] == row['parametros']
-                )
-            ]['mes'].notna().sum()
-        )
-    ),
-    axis=1
-  )
-
-  realizados['expurgos'] = realizados.apply(
-  lambda row: (
-      iqa_detalhado[
-          (iqa_detalhado['mes'] == row['mes']) &
-          (iqa_detalhado['ano'] == row['ano']) &
-          (iqa_detalhado['expurgos'] == "EXPURGAR") &
-          (
-              ~iqa_detalhado['analise'].isin(["Turbidez", "Cor Aparente", "pH", "Coliformes Totais", "Escherichia coli"])
-              if row['parametros'] == "Demais Parâmetros"
-              else iqa_detalhado['analise'] == row['parametros']
-          )
-      ].shape[0]
-  ),
-  axis=1
-  )
-
-  realizados['nam_realiz'] = realizados.apply(
-  lambda row: max(row['plano_ajustado'], row['analises_realizadas']) - (row['expurgos'] if pd.notna(row['expurgos']) else 0),
-  axis=1
-  )
-
-  realizados = realizados.drop(columns=['DESCONSIDERACOES - ARSAL', 'RECONSIDERACOES - ARSAL', 'plano_ajustado'])
-
-  print(realizados)
-
-  realizados.to_csv('realizados.csv', index=False)
-
-
-    
-      # TABELA PARAMETROS
-
-  parametros = realizados.drop('plano_de_amostragem', axis=1)
-  
-  parametros['expurgos_conformes'] = parametros.apply(
-    lambda row: (
-        iqa_detalhado[
-            (iqa_detalhado['mes'] == row['mes']) &
-            (iqa_detalhado['ano'] == row['ano']) &
-            (iqa_detalhado['expurgos'] == "EXPURGAR") &
-            (iqa_detalhado['resultado'] == "Conforme") &
-            (
+   
                 ~iqa_detalhado['analise'].isin(["Turbidez", "Cor Aparente", "pH", "Coliformes Totais", "Escherichia coli"])
                 if row['parametros'] == "Demais Parâmetros"
                 else iqa_detalhado['analise'] == row['parametros']
@@ -940,84 +462,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
     ]['nam_realiz'].values[0] if any(
         (realizados['mes'] == row['mes']) &
         (realizados['ano'] == row['ano']) &
-        (realizados['parametros'] == row['parametros'])
-    ) else None,
-    axis=1
-  )
-
-
-  parametros['iqa'] = parametros.apply(
-    lambda row: row['nam_conf'] / row['nam_realiz'] if row['nam_realiz'] != 0 else None,
-    axis=1
-  )
-
-  parametros.to_csv('parametros.csv', index=False)
-
-
-      # TABELA MUN
-
-  mun = plano_totais_municipio
-
-  mun.insert(0, 'ano', ano)
-  mun.insert(1, 'mes', mes)
-  mun.insert(2, 'ano_mes', mes_ano)
-
-  mun = mun.rename(columns={'Cidade': 'cidade'})
-
-  mun["plano_ajustado"] = mun ["PLANO"] - mun ["DESCONSIDERACOES - ARSAL"] + mun ["RECONSIDERACOES - ARSAL"] 
-
   
-  mun = mun.rename(columns={'PLANO': 'plano_de_amostragem'})
-  mun = mun.rename(columns={'DESCONSIDERACOES - ARSAL': 'desconsideracoes_plano'})
-  mun = mun.rename(columns={'RECONSIDERACOES - ARSAL': 'reconsideracoes_plano'})
-  
-
-  mun['analises_realizadas'] = mun.apply(
-      lambda row: (
-          "" if (
-              iqa_detalhado[
-                  (iqa_detalhado['mes'] == row['mes']) &
-                  (iqa_detalhado['ano'] == row['ano']) &
-                  (iqa_detalhado['municipio'] == row['cidade'])
-              ]['mes'].notna().sum()
-          ) == 1 else (
-              iqa_detalhado[
-                  (iqa_detalhado['mes'] == row['mes']) &
-                  (iqa_detalhado['ano'] == row['ano']) &
-                  (iqa_detalhado['municipio'] == row['cidade'])
-              ]['mes'].notna().sum()
-          )
-      ),
-      axis=1
-    )
-
-  mun['expurgos'] = mun.apply(
-  lambda row: (
-      iqa_detalhado[
-          (iqa_detalhado['mes'] == row['mes']) &
-          (iqa_detalhado['ano'] == row['ano']) &
-          (iqa_detalhado['municipio'] == row['cidade']) &
-          (iqa_detalhado['expurgos'] == "EXPURGAR")
-      ].shape[0]
-  ),
-  axis=1
-  )
-
-  mun['nam_realiz'] = mun.apply(
-  lambda row: max(
-      row['plano_ajustado'] if pd.notna(row['plano_ajustado']) else 0,
-      row['analises_realizadas'] if row['analises_realizadas'] != "" and pd.notna(row['analises_realizadas']) else 0
-  ) - (row['expurgos'] if pd.notna(row['expurgos']) else 0),
-  axis=1
-  )
-
-  mun['expurgos_conformes'] = mun.apply(
-  lambda row: (
-      iqa_detalhado[
-          (iqa_detalhado['mes'] == row['mes']) &
-          (iqa_detalhado['ano'] == row['ano']) &
-          (iqa_detalhado['municipio'] == row['cidade']) &
-          (iqa_detalhado['resultado'] == "Conforme") &
           (iqa_detalhado['expurgos'] == "EXPURGAR")
       ].shape[0]
   ),
@@ -1057,89 +502,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
     axis=1
   )
 
-  mun['longitude'] = mun.apply(
-      lambda row: lat_long[lat_long['cidade'] == row['cidade']]['longitude'].values[0] if any(lat_long['cidade'] == row['cidade']) else None,
-      axis=1
-  )
-
-  mun['coordenada'] = mun['latitude'].astype(str) + ',' + mun['longitude'].astype(str)
-
-  mun = mun.drop(columns=['desconsideracoes_plano', 'reconsideracoes_plano', 'plano_ajustado'])
-
-
-  mun.to_csv('mun.csv', index=False)
-
-
-      # TABELA PLANO
-
-  plano_final = plano_dados_tratados
-
-  cols = plano_final.columns.tolist()
-  idx_ano = cols.index('ANO')
-  idx_mes = cols.index('MES')
-  cols[idx_ano], cols[idx_mes] = cols[idx_mes], cols[idx_ano]
-  plano_final = plano_final[cols]
-
-  plano_final = plano_final.rename(columns={'ANO': 'ano'})
-  plano_final = plano_final.rename(columns={'MES': 'mes'})
-  plano_final = plano_final.rename(columns={'Cidade': 'cidade'})
-  plano_final = plano_final.rename(columns={'Parâmetros': 'parametros'})
-
-  plano_final["plano_ajustado"] = plano_final ["PLANO"] - plano_final ["DESCONSIDERACOES - ARSAL"] + plano_final ["RECONSIDERACOES - ARSAL"]
   
-  plano_final = plano_final.rename(columns={'PLANO': 'plano_de_amostragem'})
-  plano_final = plano_final.rename(columns={'DESCONSIDERACOES - ARSAL': 'desconsideracoes_plano'})
-  plano_final = plano_final.rename(columns={'RECONSIDERACOES - ARSAL': 'reconsideracoes_plano'})
-
-  plano_final['amostras_realizadas'] = plano_final.apply(
-      lambda row: (
-          iqa_detalhado[
-              (iqa_detalhado['mes'] == row['mes']) &
-              (iqa_detalhado['ano'] == row['ano']) &
-              (iqa_detalhado['municipio'] == row['cidade']) &
-              (iqa_detalhado['saa'] == row['SAA']) &
-              ~iqa_detalhado['analise'].isin(["Turbidez", "Cor Aparente", "pH", "Coliformes Totais", "Escherichia coli"])
-          ]['mes'].notna().sum()
-      ) if row['parametros'] == "Demais Parâmetros" else (
-          iqa_detalhado[
-              (iqa_detalhado['mes'] == row['mes']) &
-              (iqa_detalhado['ano'] == row['ano']) &
-              (iqa_detalhado['analise'] == row['parametros']) &
-              (iqa_detalhado['municipio'] == row['cidade']) &
-              (iqa_detalhado['saa'] == row['SAA'])
-          ]['mes'].notna().sum()
-      ),
-      axis=1
-    )
-
-  plano_final['expurgos'] = plano_final.apply(
-    lambda row: (
-        iqa_detalhado[
-            (iqa_detalhado['mes'] == row['mes']) &
-            (iqa_detalhado['ano'] == row['ano']) &
-            (iqa_detalhado['municipio'] == row['cidade']) &
-            (iqa_detalhado['saa'] == row['SAA']) &
-            (iqa_detalhado['expurgos'] == "EXPURGAR") &
-            ~iqa_detalhado['analise'].isin(["Turbidez", "Cor Aparente", "pH", "Coliformes Totais", "Escherichia coli"])
-        ]['mes'].notna().sum()
-    ) if row['parametros'] == "Demais Parâmetros" else (
-        iqa_detalhado[
-            (iqa_detalhado['mes'] == row['mes']) &
-            (iqa_detalhado['ano'] == row['ano']) &
-            (iqa_detalhado['analise'] == row['parametros']) &
-            (iqa_detalhado['municipio'] == row['cidade']) &
-            (iqa_detalhado['expurgos'] == "EXPURGAR") &
-            (iqa_detalhado['saa'] == row['SAA'])
-        ]['mes'].notna().sum()
-    ),
-    axis=1
-  )
-
-  plano_final['nam_realiz'] = plano_final[['plano_ajustado', 'amostras_realizadas']].max(axis=1) - plano_final['expurgos'].fillna(0)
-
-  plano_final['expurgos_conf'] = plano_final.apply(
-    lambda row: (
-        iqa_detalhado[
             (iqa_detalhado['mes'] == row['mes']) &
             (iqa_detalhado['ano'] == row['ano']) &
             (iqa_detalhado['municipio'] == row['cidade']) &
@@ -1183,96 +546,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
         ]['mes'].notna().sum() - (row['expurgos_conf'] if pd.notna(row['expurgos_conf']) else 0)
     ),
     axis=1
-  )
-
-  plano_final['latitude'] = plano_final.apply(
-    lambda row: lat_long[lat_long['cidade'] == row['cidade']]['latitude'].values[0] if any(lat_long['cidade'] == row['cidade']) else None,
-    axis=1
-  )
-
-  plano_final['longitude'] = plano_final.apply(
-      lambda row: lat_long[lat_long['cidade'] == row['cidade']]['longitude'].values[0] if any(lat_long['cidade'] == row['cidade']) else None,
-      axis=1
-  )
-
-  plano_final['coordenada'] = plano_final['latitude'].astype(str) + ',' + plano_final['longitude'].astype(str)
-
-  plano_final = plano_final.rename(columns={'SAA': 'saa'})
-
-  plano_final = plano_final.drop(columns=['desconsideracoes_plano', 'reconsideracoes_plano', 'plano_ajustado'])
-
-  plano_final.to_csv('plano_final.csv', index=False)
-
-
-      # TABELA IQA FINAL
-
-  prest_sigla_lower = prestadora_sigla.lower()
-
-  coluna_iqa = f'iqa_{prest_sigla_lower}'
-
-  iqa_final = pd.DataFrame({
-      'ano': [ano],
-      'ano_contratual': [ano_contratual],
-      'trimestre': [trimestre],
-      'mes': [mes],
-      coluna_iqa: [iqa_prest],
-      'iqa_vi': [iqa_vi],
-      'meta': [iqa_meta]
-  })
-
-  iqa_final['nam_conf'] = iqa_final.apply(
-    lambda row: (
-        mun[
-            (mun['mes'] == row['mes']) &
-            (mun['ano'] == row['ano'])
-        ]['nam_conf'].sum()
-    ),
-    axis=1
-    )
-
-  iqa_final['nam_realiz'] = iqa_final.apply(
-  lambda row: (
-      mun[
-          (mun['mes'] == row['mes']) &
-          (mun['ano'] == row['ano'])
-      ]['nam_realiz'].sum()
-  ),
-  axis=1
-  )
-
-  iqa_final['iqa'] = iqa_final.apply(
-    lambda row: row['nam_conf'] / row['nam_realiz'] if row['nam_realiz'] != 0 else None,
-    axis=1
-  )
-
-  iqa_final['expurgos_conformes'] = iqa_final.apply(
-  lambda row: (
-      mun[
-          (mun['mes'] == row['mes']) &
-          (mun['ano'] == row['ano'])
-      ]['expurgos_conformes'].sum()
-  ),
-  axis=1
-  )
-
-  iqa_final['expurgos_totais'] = iqa_final.apply(
-  lambda row: (
-      mun[
-          (mun['mes'] == row['mes']) &
-          (mun['ano'] == row['ano'])
-      ]['expurgos'].sum()
-  ),
-  axis=1
-  )
-
-  iqa_final.to_csv('iqa_final.csv', index=False)
-
-
-    
-  # IQE
-
-  if mes == "November" or mes == "February" or mes == "May" or mes == "August":
-
+ 
     # TABELA REALIZADOS
 
     realizados_iqe = plano_iqe_totais_parametros
@@ -1322,100 +596,6 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
     axis=1
     )
 
-    realizados_iqe['nam_realiz'] = realizados_iqe.apply(
-    lambda row: max(row['plano'], row['analises_realizadas']) - (row['expurgos'] if pd.notna(row['expurgos']) else 0),
-    axis=1
-    )
-
-    print(realizados_iqe)
-
-
-      
-    # TABELA PARAMETROS
-
-    parametros_iqe = realizados_iqe.drop('plano', axis=1)
-
-    parametros_iqe['expurgos_conformes'] = parametros_iqe.apply(
-    lambda row: (
-        iqe_detalhado2[
-            (iqe_detalhado2['trimestre'] == row['trimestre']) &
-            (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-            (iqe_detalhado2['expurgos'] == "EXPURGAR") &
-            (iqe_detalhado2['resultado'] == "Conforme") &
-            (
-                ~iqe_detalhado2['analise'].isin(['DBO', 'DQO', 'Materiais Flutuantes', 'Óleos e Graxas', 'pH', 'Temperatura'])
-                if row['parametros'] == "Demais Parâmetros"
-                else iqe_detalhado2['analise'] == row['parametros']
-            )
-        ].shape[0]
-    ),
-    axis=1
-    )
-
-    parametros_iqe['nam_conf'] = parametros_iqe.apply(
-    lambda row: (
-        "" if (
-            iqe_detalhado2[
-                (iqe_detalhado2['trimestre'] == row['trimestre']) &
-                (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-                (iqe_detalhado2['resultado'] == "Conforme") &
-                (
-                    ~iqe_detalhado2['analise'].isin(['DBO', 'DQO', 'Materiais Flutuantes', 'Óleos e Graxas', 'pH', 'Temperatura'])
-                    if row['parametros'] == "Demais Parâmetros"
-                    else iqe_detalhado2['analise'] == row['parametros']
-                )
-            ]['trimestre'].notna().sum() - (row['expurgos_conformes'] if pd.notna(row['expurgos_conformes']) else 0)
-        ) == 1 else (
-            iqe_detalhado2[
-                (iqe_detalhado2['trimestre'] == row['trimestre']) &
-                (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-                (iqe_detalhado2['resultado'] == "Conforme") &
-                (
-                    ~iqe_detalhado2['analise'].isin(['DBO', 'DQO', 'Materiais Flutuantes', 'Óleos e Graxas', 'pH', 'Temperatura'])
-                    if row['parametros'] == "Demais Parâmetros"
-                    else iqe_detalhado2['analise'] == row['parametros']
-                )
-            ]['trimestre'].notna().sum() - (row['expurgos_conformes'] if pd.notna(row['expurgos_conformes']) else 0)
-        )
-    ),
-    axis=1
-    )
-
-    parametros_iqe['expurgos_totais'] = parametros_iqe.apply(
-    lambda row: (
-        iqe_detalhado2[
-            (iqe_detalhado2['trimestre'] == row['trimestre']) &
-            (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-            (iqe_detalhado2['expurgos'] == "EXPURGAR") &
-            ~iqe_detalhado2['analise'].isin(['DBO', 'DQO', 'Materiais Flutuantes', 'Óleos e Graxas', 'pH', 'Temperatura'])
-        ].shape[0]
-    ) if row['parametros'] == "Demais Parâmetros" else (
-        iqe_detalhado2[
-            (iqe_detalhado2['trimestre'] == row['trimestre']) &
-            (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-            (iqe_detalhado2['expurgos'] == "EXPURGAR") &
-            (iqe_detalhado2['analise'] == row['parametros'])
-        ].shape[0]
-    ),
-    axis=1
-    )
-
-    parametros_iqe['nam_realiz'] = parametros_iqe.apply(
-      lambda row: realizados_iqe[
-          (realizados_iqe['trimestre'] == row['trimestre']) &
-          (realizados_iqe['ano_contratual'] == row['ano_contratual']) &
-          (realizados_iqe['parametros'] == row['parametros'])
-      ]['nam_realiz'].values[0] if any(
-          (realizados_iqe['trimestre'] == row['trimestre']) &
-          (realizados_iqe['ano_contratual'] == row['ano_contratual']) &
-          (realizados_iqe['parametros'] == row['parametros'])
-      ) else None,
-      axis=1
-    )
-
-    parametros_iqe['iqe'] = parametros_iqe.apply(
-      lambda row: row['nam_conf'] / row['nam_realiz'] if row['nam_realiz'] != 0 else None,
-      axis=1
     )
 
       
@@ -1500,103 +680,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
     axis=1
     )
 
-    mun_iqe['iqe'] = mun_iqe.apply(
-      lambda row: row['nam_conf'] / row['nam_realiz'] if row['nam_realiz'] != 0 else None,
-      axis=1
-    )
-
-    lat_long = pd.read_excel('lat_long.xlsx')
-
-    mun_iqe['latitude'] = mun_iqe.apply(
-      lambda row: lat_long[lat_long['cidade'] == row['cidade']]['latitude'].values[0] if any(lat_long['cidade'] == row['cidade']) else None,
-      axis=1
-    )
-
-    mun_iqe['longitude'] = mun_iqe.apply(
-        lambda row: lat_long[lat_long['cidade'] == row['cidade']]['longitude'].values[0] if any(lat_long['cidade'] == row['cidade']) else None,
-        axis=1
-    )
-
-    mun_iqe['coordenada'] = mun_iqe['latitude'].astype(str) + ',' + mun_iqe['longitude'].astype(str)
-
-
-
-    # TABELA PLANO
-
-    plano_final_iqe = plano_iqe_completo
-
-    plano_final_iqe['amostras_realizadas'] = plano_final_iqe.apply(
-      lambda row: (
-          iqe_detalhado2[
-              (iqe_detalhado2['trimestre'] == row['trimestre']) &
-              (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-              (iqe_detalhado2['cidade'] == row['cidade']) &
-              (iqe_detalhado2['ETE'] == row['ETE']) &
-              ~iqe_detalhado2['analise'].isin(['DBO', 'DQO', 'pH', 'Óleos e Graxas', 'OD'])
-          ]['trimestre'].notna().sum()
-      ) if row['parametros'] == "Demais Parâmetros" else (
-          iqe_detalhado2[
-              (iqe_detalhado2['trimestre'] == row['trimestre']) &
-              (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-              (iqe_detalhado2['analise'] == row['parametros']) &
-              (iqe_detalhado2['cidade'] == row['cidade']) &
-              (iqe_detalhado2['ETE'] == row['ETE'])
-          ]['trimestre'].notna().sum()
-      ),
-      axis=1
-    )
-
-    plano_final_iqe['expurgos'] = plano_final_iqe.apply(
-      lambda row: (
-          iqe_detalhado2[
-              (iqe_detalhado2['trimestre'] == row['trimestre']) &
-              (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-              (iqe_detalhado2['cidade'] == row['cidade']) &
-              (iqe_detalhado2['ETE'] == row['ETE']) &
-              (iqe_detalhado2['expurgos'] == "EXPURGAR") &
-              ~iqe_detalhado2['analise'].isin(['DBO', 'DQO', 'pH', 'Óleos e Graxas', 'OD'])
-          ]['trimestre'].notna().sum()
-      ) if row['parametros'] == "Demais Parâmetros" else (
-          iqe_detalhado2[
-              (iqe_detalhado2['trimestre'] == row['trimestre']) &
-              (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-              (iqe_detalhado2['analise'] == row['parametros']) &
-              (iqe_detalhado2['cidade'] == row['cidade']) &
-              (iqe_detalhado2['expurgos'] == "EXPURGAR") &
-              (iqe_detalhado2['ETE'] == row['ETE'])
-          ]['trimestre'].notna().sum()
-      ),
-      axis=1
-    )
-
-    plano_final_iqe['nam_realiz'] = plano_final_iqe[['plano', 'amostras_realizadas']].max(axis=1) - plano_final_iqe['expurgos'].fillna(0)
-
-    plano_final_iqe['expurgos_conf'] = plano_final_iqe.apply(
-      lambda row: (
-          iqe_detalhado2[
-              (iqe_detalhado2['trimestre'] == row['trimestre']) &
-              (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-              (iqe_detalhado2['cidade'] == row['cidade']) &
-              (iqe_detalhado2['ETE'] == row['ETE']) &
-              (iqe_detalhado2['expurgos'] == "EXPURGAR") &
-              (iqe_detalhado2['resultado'] == "Conforme") &
-              ~iqe_detalhado2['analise'].isin(['DBO', 'DQO', 'pH', 'Óleos e Graxas', 'OD'])
-          ]['trimestre'].notna().sum()
-      ) if row['parametros'] == "Demais Parâmetros" else (
-          iqe_detalhado2[
-              (iqe_detalhado2['trimestre'] == row['trimestre']) &
-              (iqe_detalhado2['ano_contratual'] == row['ano_contratual']) &
-              (iqe_detalhado2['analise'] == row['parametros']) &
-              (iqe_detalhado2['cidade'] == row['cidade']) &
-              (iqe_detalhado2['ETE'] == row['ETE']) &
-              (iqe_detalhado2['expurgos'] == "EXPURGAR") &
-              (iqe_detalhado2['resultado'] == "Conforme")
-          ]['trimestre'].notna().sum()
-      ),
-      axis=1
-    )
-
-    plano_final_iqe['nam_conf'] = plano_final_iqe.apply(
+    
       lambda row: (
           iqe_detalhado2[
               (iqe_detalhado2['trimestre'] == row['trimestre']) &
@@ -1779,90 +863,7 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
       # Padronizar os status (evita problemas com acento, espaço e caixa)
       
       status_validos = ["ATIVA", "DISPONIVEL", "INATIVA"]
-      
-      def padroniza(s):
-          out = (s.astype("string")                    # mantém nulos como <NA>
-                  .str.normalize("NFKD")
-                  .str.encode("ascii", errors="ignore")
-                  .str.decode("utf-8")
-                  .str.upper()
-                  .str.replace(r"[^A-Z0-9 ]", " ", regex=True)   # pontuação vira espaço
-                  .str.replace(r"\s+", " ", regex=True)           # colapsa espaços
-                  .str.strip())
-          return out
-            
-      df_vi = iua_iue_economias.copy()
-      df_arsal = iua_iue_economias.copy()
-      
-      df_vi["UA_pad"] = padroniza(df_vi["UA - VI"])
-      df_vi["UE_pad"] = padroniza(df_vi["UE - VI"])
-      df_vi["Municipio"] = padroniza(df_vi["Municipio"])
 
-      df_arsal["UA_pad"] = padroniza(df_arsal["UA - ARSAL"])
-      df_arsal["UE_pad"] = padroniza(df_arsal["UE - ARSAL"])
-      df_arsal["Municipio"] = padroniza(df_arsal["Municipio"])
-
-
-
-      
-      # Garantir que N Economias seja numérico
-      
-      df_vi["N Economias - VI"] = pd.to_numeric(df_vi["N Economias - VI"], errors="coerce").fillna(0)
-
-      df_arsal["N Economias - ARSAL"] = pd.to_numeric(df_arsal["N Economias - ARSAL"], errors="coerce").fillna(0)
-
-
-      
-      # E potencial por município
-      
-      df_vi = df_vi[padroniza(df_vi["Integra_area_concessao?"]).isin(["SIM", "S", "TRUE", "1"])]
-      
-      pot_agua_vi = (df_vi[df_vi["UA_pad"].isin(status_validos)]
-                  .groupby("Municipio", as_index=False)["N Economias - VI"]
-                  .sum()
-                  .rename(columns={"N Economias - VI": "E potencial agua"}))
-      
-      pot_esgoto_vi = (df_vi[df_vi["UE_pad"].isin(status_validos)]
-                    .groupby("Municipio", as_index=False)["N Economias - VI"]
-                    .sum()
-                    .rename(columns={"N Economias - VI": "E potencial esgoto"}))
-      
-      potenciais_vi = pot_agua_vi.merge(pot_esgoto_vi, on="Municipio", how="outer")
-
-
-      
-      df_arsal = df_arsal[padroniza(df_arsal["Integra_area_concessao?"]).isin(["SIM", "S", "TRUE", "1"])]
-      
-      pot_agua_arsal = (df_arsal[df_arsal["UA_pad"].isin(status_validos)]
-                  .groupby("Municipio", as_index=False)["N Economias - ARSAL"]
-                  .sum()
-                  .rename(columns={"N Economias - ARSAL": "E potencial agua"}))
-      
-      pot_esgoto_arsal = (df_arsal[df_arsal["UE_pad"].isin(status_validos)]
-                    .groupby("Municipio", as_index=False)["N Economias - ARSAL"]
-                    .sum()
-                    .rename(columns={"N Economias - ARSAL": "E potencial esgoto"}))
-      
-      potenciais_arsal = pot_agua_arsal.merge(pot_esgoto_arsal, on="Municipio", how="outer")
-
-
-      
-      # Preparar EVTE
-      
-      evte_vi = iua_iue_evte.copy()
-      evte_vi["Municipio"] = padroniza(evte_vi["Municipio"])
-      evte_vi = evte_vi.rename(columns={
-          "E total água (EVTE) - VI": "E total agua",
-          "E total esgoto (EVTE) - VI": "E total esgoto",
-      })[["Municipio", "E total agua", "E total esgoto"]]
-
-
-      evte_arsal = iua_iue_evte.copy()
-      evte_arsal["Municipio"] = padroniza(evte_arsal["Municipio"])
-      evte_arsal = evte_arsal.rename(columns={
-          "E total água (EVTE) - ARSAL": "E total agua",
-          "E total esgoto (EVTE) - ARSAL": "E total esgoto",
-      })[["Municipio", "E total agua", "E total esgoto"]]
 
 
       
@@ -1938,62 +939,6 @@ def criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi
     valid = poten.notna() & (poten > 0)
     iua_iue_analise_arsal["conceito_iue"] = np.select([valid & (iua_iue_analise_arsal["IUE"] > iue_meta), valid & (iua_iue_analise_arsal["IUE"] <= iue_meta)], [1, -1], default=np.nan)
     iua_iue_analise_arsal["conceito_iue"] = iua_iue_analise_arsal["conceito_iue"].astype("Int64")
-
-    
-    lat_long = pd.read_excel('lat_long.xlsx')
-
-    def normalizar(serie):
-        return (
-            serie.astype(str)
-            .str.normalize('NFKD')
-            .str.encode('ascii', errors='ignore')
-            .str.decode('utf-8')
-            .str.upper()
-            .str.strip()
-        )
-    
-    # normaliza uma única vez, em colunas auxiliares
-    lat_long['cidade_norm'] = normalizar(lat_long['cidade'])
-    iua_iue_analise_arsal['municipio_norm'] = normalizar(iua_iue_analise_arsal['Municipio'])
-    
-    # remove duplicatas de cidade para não multiplicar linhas no merge
-    coords = lat_long.drop_duplicates('cidade_norm')[['cidade_norm', 'latitude', 'longitude']]
-    
-    iua_iue_analise_arsal = iua_iue_analise_arsal.merge(
-        coords,
-        left_on='municipio_norm',
-        right_on='cidade_norm',
-        how='left'
-    ).drop(columns=['cidade_norm'])
-    
-    # coordenada só onde houver latitude e longitude
-    iua_iue_analise_arsal['coordenada'] = (
-        iua_iue_analise_arsal['latitude'].astype(str) + ',' +
-        iua_iue_analise_arsal['longitude'].astype(str)
-    ).where(iua_iue_analise_arsal[['latitude', 'longitude']].notna().all(axis=1))
-
-    iua_iue_analise_arsal = iua_iue_analise_arsal.drop(columns=['municipio_norm'])
-
-    
-    return realizados, parametros, mun, plano_final, iqa_final, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, iua_iue_analise_vi, iua_iue_analise_arsal, ite_mun_final, ite_final
-
-  else:
-
-    return realizados, parametros, mun, plano_final, iqa_final
-
-
-
-#############################################################################################################################################################################################################################
-
-# ATUALIZAÇÃO DO BANCO DE DADOS
-
-def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, parametros, mun, plano_final, iqa_final, iqe_detalhado, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, trimestre, ano_contratual, iua_iue_analise_arsal, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta, ite_mun_final, ite_final):
-
-  prestadora_iqa = prestadora_sigla + '_IQA'
-
-  resposta = supabase.table(prestadora_iqa).select("*").execute()
-
-  df = pd.DataFrame(resposta.data)
 
   prestadora_detalhado = prestadora_sigla + '_IQA_DETALHADO'
   prestadora_realizados = prestadora_sigla + '_IQA_REALIZADOS'
@@ -2103,43 +1048,7 @@ def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, paramet
       iqa_detalhado = iqa_detalhado.astype(object).where(pd.notnull(iqa_detalhado), None)
       realizados = realizados.astype(object).where(pd.notnull(realizados), None)
       parametros = parametros.astype(object).where(pd.notnull(parametros), None)
-      mun = mun.astype(object).where(pd.notnull(mun), None)
-      plano_final = plano_final.astype(object).where(pd.notnull(plano_final), None)
-      iqa_final = iqa_final.astype(object).where(pd.notnull(iqa_final), None)
-
-      supabase.table(prestadora_detalhado).insert(iqa_detalhado.to_dict(orient="records")).execute()
-      supabase.table(prestadora_realizados).insert(realizados.to_dict(orient="records")).execute()
-      supabase.table(prestadora_parametros).insert(parametros.to_dict(orient="records")).execute()
-      supabase.table(prestadora_mun).insert(mun.to_dict(orient="records")).execute()
-      supabase.table(prestadora_plano).insert(plano_final.to_dict(orient="records")).execute()
-      supabase.table(prestadora_iqa).insert(iqa_final.to_dict(orient="records")).execute()
-
-
-  if mes == "November" or mes == "February" or mes == "May" or mes == "August":
-
-
-    prestadora_iqe = prestadora_sigla + '_IQE'
-    prestadora_ite = prestadora_sigla + '_ITE'
-
-
-    resposta_iqe = supabase.table(prestadora_iqe).select("*").execute()
-    resposta_ite = supabase.table(prestadora_ite).select("*").execute()
-
-    df_iqe = pd.DataFrame(resposta_iqe.data)
-    df_ite = pd.DataFrame(resposta_ite.data)
-
-    prestadora_detalhado_iqe = prestadora_sigla + '_IQE_DETALHADO'
-    prestadora_realizados_iqe = prestadora_sigla + '_IQE_REALIZADOS'
-    prestadora_parametros_iqe = prestadora_sigla + '_IQE_PARAMETROS'
-    prestadora_mun_iqe = prestadora_sigla + '_IQE_MUN'
-    prestadora_plano_iqe = prestadora_sigla + '_IQE_PLANO'
-
-    prestadora_mun_ite = prestadora_sigla + '_ITE_MUN'
-
-    resposta_iqe = (
-        supabase
-        .table(prestadora_detalhado_iqe)
-        .select("id")
+      m
         .eq("trimestre", trimestre)
         .eq("ano_contratual", ano_contratual)
         .execute()
@@ -2231,81 +1140,7 @@ def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, paramet
 
         iqe_detalhado = iqe_detalhado.astype(object).where(pd.notnull(iqe_detalhado), None)
         realizados_iqe = realizados_iqe.astype(object).where(pd.notnull(realizados_iqe), None)
-        parametros_iqe = parametros_iqe.astype(object).where(pd.notnull(parametros_iqe), None)
-        mun_iqe = mun_iqe.astype(object).where(pd.notnull(mun_iqe), None)
-        plano_final_iqe = plano_final_iqe.astype(object).where(pd.notnull(plano_final_iqe), None)
-        iqe_final = iqe_final.astype(object).where(pd.notnull(iqe_final), None)
-
-        supabase.table(prestadora_detalhado_iqe).insert(iqe_detalhado.to_dict(orient="records")).execute()
-        supabase.table(prestadora_realizados_iqe).insert(realizados_iqe.to_dict(orient="records")).execute()
-        supabase.table(prestadora_parametros_iqe).insert(parametros_iqe.to_dict(orient="records")).execute()
-        supabase.table(prestadora_mun_iqe).insert(mun_iqe.to_dict(orient="records")).execute()
-        supabase.table(prestadora_plano_iqe).insert(plano_final_iqe.to_dict(orient="records")).execute()
-        supabase.table(prestadora_iqe).insert(iqe_final.to_dict(orient="records")).execute()
-
-
-    ite_mun_final = ite_mun_final.replace([np.inf, -np.inf], np.nan)
-    ite_final = ite_final.replace([np.inf, -np.inf], np.nan)
-
-    ite_mun_final = ite_mun_final.astype(object).where(pd.notnull(ite_mun_final), None)
-    ite_final = ite_final.astype(object).where(pd.notnull(ite_final), None)
-    
-    if resposta_ite.data:
-
-        (
-            supabase
-            .table(prestadora_mun_ite)
-            .delete()
-            .eq("trimestre", trimestre)
-            .eq("ano_contratual", ano_contratual)
-            .execute()
-        )
-        (
-            supabase
-            .table(prestadora_ite)
-            .delete()
-            .eq("trimestre", trimestre)
-            .eq("ano_contratual", ano_contratual)
-            .execute()
-        )
-
-        supabase.table(prestadora_mun_ite).insert(ite_mun_final.to_dict(orient="records")).execute()
-        supabase.table(prestadora_ite).insert(ite_final.to_dict(orient="records")).execute()
-
-        vacuum_full_tabelas([prestadora_mun_ite])
-
-    else:
-
-        supabase.table(prestadora_mun_ite).insert(ite_mun_final.to_dict(orient="records")).execute()
-        supabase.table(prestadora_ite).insert(ite_final.to_dict(orient="records")).execute()
-    
-
-    if mes == "August":
-
-      iua_iue_analise_arsal = iua_iue_analise_arsal.rename(columns={
-          "Municipio": "municipio",
-          "E potencial agua": "e_potencial_agua",
-          "E total agua": "e_total_agua",
-          "IUA": "iua",
-          "E potencial esgoto": "e_potencial_esgoto",
-          "E total esgoto": "e_total_esgoto",
-          "IUE": "iue",
-      })
-
-      pos = iua_iue_analise_arsal.columns.get_loc("municipio")
-      iua_iue_analise_arsal.insert(pos, "ano_contratual", ano_contratual)
-
-      prestadora_iua_iue = 'IUA_IUE_ANALISE_'+ prestadora_sigla
-      prestadora_iua_iue_final = 'IUA_IUE_'+ prestadora_sigla
-  
-  
-      resposta_iua_iue = (
-          supabase
-          .table(prestadora_iua_iue)
-          .select("id")
-          .eq("ano_contratual", ano_contratual)
-          .execute()
-      )
+        
   
       if resposta_iua_iue.data:
   
@@ -2356,62 +1191,7 @@ def alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, paramet
           iua_iue_arsal["iue_meta"] = iue_meta
           
           # Ordem final das colunas
-          iua_iue_arsal = iua_iue_arsal[
-              [
-                  "ano_contratual",
-                  "e_potencial_agua", "e_total_agua",
-                  "iua", "iua_vi", "iua_prest", "iua_meta",
-                  "e_potencial_esgoto", "e_total_esgoto",
-                  "iue", "iue_vi", "iue_prest", "iue_meta",
-              ]
-          ]
-        
-          iua_iue_arsal = iua_iue_arsal.astype(object).where(pd.notnull(iua_iue_arsal), None)
-          supabase.table(prestadora_iua_iue_final).insert(iua_iue_arsal.to_dict(orient="records")).execute()
-
-          vacuum_full_tabelas([prestadora_iua_iue_final])
-
-      
-  
-      else:
-  
-          iua_iue_analise_arsal = iua_iue_analise_arsal.astype(object).where(pd.notnull(iua_iue_analise_arsal), None)
-  
-          supabase.table(prestadora_iua_iue).insert(iua_iue_analise_arsal.to_dict(orient="records")).execute()
-
-        
-          # Agrega por ano contratual (soma das colunas de energia)
-
-          iua_iue_arsal = (
-              iua_iue_analise_arsal.groupby("ano_contratual", as_index=False)
-                .agg(
-                    e_potencial_agua=("e_potencial_agua", "sum"),
-                    e_total_agua=("e_total_agua", "sum"),
-                    e_potencial_esgoto=("e_potencial_esgoto", "sum"),
-                    e_total_esgoto=("e_total_esgoto", "sum"),
-                )
-          )
           
-          # IUA e IUE = razão das somas (não a soma/média dos índices)
-          # Se e_potencial = 0, retorna NaN para evitar divisão por zero
-          iua_iue_arsal["iua"] = iua_iue_arsal["e_total_agua"] / iua_iue_arsal["e_potencial_agua"].replace(0, np.nan)
-          iua_iue_arsal["iue"] = iua_iue_arsal["e_total_esgoto"] / iua_iue_arsal["e_potencial_esgoto"].replace(0, np.nan)
-          
-          # Novas colunas (vazias por enquanto, para preencher depois)
-          iua_iue_arsal["iua_vi"] = iua_vi
-          iua_iue_arsal["iua_prest"] = iua_prest
-          iua_iue_arsal["iua_meta"] = iua_meta
-          iua_iue_arsal["iue_vi"] = iue_vi
-          iua_iue_arsal["iue_prest"] = iue_prest
-          iua_iue_arsal["iue_meta"] = iue_meta
-          
-          # Ordem final das colunas
-          iua_iue_arsal = iua_iue_arsal[
-              [
-                  "ano_contratual",
-                  "e_potencial_agua", "e_total_agua",
-                  "iua", "iua_vi", "iua_prest", "iua_meta",
-                  "e_potencial_esgoto", "e_total_esgoto",
                   "iue", "iue_vi", "iue_prest", "iue_meta",
               ]
           ]
@@ -2465,71 +1245,7 @@ def backup_bd (prestadora_sigla):
       "ADS_IQA_MUN",
       "ADS_IQA_PLANO",
       "ADS_IQA",
-      "ADS_IQE_DETALHADO",
-      "ADS_IQE_REALIZADOS",
-      "ADS_IQE_PARAMETROS",
-      "ADS_IQE_MUN",
-      "ADS_IQE_PLANO",
-      "ADS_IQE",
-      "IUA_IUE_ADS",
-      "IUA_IUE_ANALISE_ADS",
-      "ADS_ITE_MUN",
-      "ADS_ITE",
-    ]
-
-  if prestadora_sigla == "VAA":
-
-    TABELAS = [
-
-      "VAA_IQA_DETALHADO",
-      "VAA_IQA_REALIZADOS",
-      "VAA_IQA_PARAMETROS",
-      "VAA_IQA_MUN",
-      "VAA_IQA_PLANO",
-      "VAA_IQA",
-      "VAA_IQE_DETALHADO",
-      "VAA_IQE_REALIZADOS",
-      "VAA_IQE_PARAMETROS",
-      "VAA_IQE_MUN",
-      "VAA_IQE_PLANO",
-      "VAA_IQE",
-      "IUA_IUE_VAA",
-      "IUA_IUE_ANALISE_VAA",
-      "VAA_ITE_MUN",
-      "VAA_ITE",
-    ]
-
-    
-  for tabela in TABELAS:
-
-      print(f"\nExportando {tabela}...")
-
-      try:
-
-          todos_dados = []
-          lote = 1000
-          inicio = 0
-
-          while True:
-
-              resposta = (
-                  supabase
-                  .table(tabela)
-                  .select("*")
-                  .range(inicio, inicio + lote - 1)
-                  .execute()
-              )
-
-              dados = resposta.data
-
-              if len(dados) == 0:
-                  break
-
-              todos_dados.extend(dados)
-
-              print(f"   {len(todos_dados)} registros baixados...")
-
-              inicio += lote
+      "ADS_IQE_DETA
 
           df = pd.DataFrame(todos_dados)
 
@@ -2568,58 +1284,7 @@ def backup_bd (prestadora_sigla):
 
           print(f"❌ ERRO em {tabela}")
 
-          print(erro)
-
-  return "✅ FINALIZADO!"
-
-def enviar_backup_storage(caminho_arquivo, nome_arquivo):
-
-    with open(caminho_arquivo, "rb") as arquivo:
-
-        resposta = (
-            supabase
-            .storage
-            .from_("BACKUPS_IQA")
-            .upload(
-                nome_arquivo,
-                arquivo,
-                {
-                    "content-type": "text/csv",
-                    "upsert": "true"
-                }
-            )
-        )
-
-    return resposta
-
-
-
-##############################################################################################################################################################################################################################
-
-# ELABORAÇÃO DOS GRÁFICOS TEMPORAIS
-
-    # 4.1 IQAs / IQEs
-
-
-def graf_iqa_iqe (prestadora_sigla, mes, ano_contratual):
-
-  nome_tabela_iqa = prestadora_sigla + "_IQA"
-  nome_tabela_iqe = prestadora_sigla + "_IQE"
-  nome_tabela_iua_iue = "IUA_IUE_" + prestadora_sigla
-  col_prest = 'iqa_' + prestadora_sigla.lower()
-  col_prest_iqe = 'iqe_' + prestadora_sigla.lower()
-  col_prest_upper_iqa = 'IQA - ' + prestadora_sigla.upper()
-  col_prest_upper_iqe = 'IQE - ' + prestadora_sigla.upper()
-
-  # IQA
-
-  try:
-
-    response = supabase.table(nome_tabela_iqa).select(
-        f"mes, ano, {col_prest}, iqa_vi, iqa"
-    ).execute()
-
-    df = pd.DataFrame(response.data)
+          print(e
 
     if df.empty:
         print("❌ Nenhum dado encontrado!")
@@ -2704,56 +1369,6 @@ def graf_iqa_iqe (prestadora_sigla, mes, ano_contratual):
 
     df_ano['data'] = pd.to_datetime(
         dict(
-            year=df_ano['ano'],
-            month=df_ano['mes_numero'],
-            day=1
-        )
-    )
-
-    ultima_data = df_ano['data'].max()
-
-    data_inicial = (
-        ultima_data - pd.DateOffset(months=5)
-    )
-
-    df_filtrado = df_ano[
-        (df_ano['data'] >= data_inicial) &
-        (df_ano['data'] <= ultima_data)
-    ].copy()
-
-    df_filtrado = df_filtrado.sort_values('data')
-
-    quantidade = len(df_filtrado)
-
-    print(
-        f"Meses encontrados: {quantidade}/6"
-    )
-
-    print(
-        "Detalhes:",
-        df_filtrado['mes'].tolist()
-    )
-
-    if quantidade == 0:
-        print(
-            "❌ Nenhum mês encontrado "
-            "para o período!"
-        )
-        exit()
-
-    nomes_meses = {
-        1: 'Jan',
-        2: 'Fev',
-        3: 'Mar',
-        4: 'Abr',
-        5: 'Mai',
-        6: 'Jun',
-        7: 'Jul',
-        8: 'Ago',
-        9: 'Set',
-        10: 'Out',
-        11: 'Nov',
-        12: 'Dez'
     }
 
     meses_labels = [
@@ -2837,65 +1452,6 @@ def graf_iqa_iqe (prestadora_sigla, mes, ano_contratual):
         '100,00%'
     ], fontsize=13)
 
-    ax.set_xticks(x)
-
-    ax.set_xticklabels(
-        meses_labels,
-        fontsize=13
-    )
-
-    ax.legend(
-        loc='upper left',
-        bbox_to_anchor=(0, 1.12),
-        ncol=3,
-        frameon=False,
-        fontsize=14
-    )
-
-    ax.grid(
-        axis='y',
-        linestyle='-',
-        linewidth=0.7,
-        alpha=0.35
-    )
-
-    ax.set_axisbelow(True)
-
-    ax.spines['top'].set_visible(False)
-    ax.spines['right'].set_visible(False)
-
-    ax.set_xlabel('')
-    ax.set_ylabel('')
-
-    def colocar_valores(barras):
-      for barra in barras:
-          altura = barra.get_height()
-          if altura > 0:
-              ax.text(
-                  barra.get_x() + barra.get_width() / 2,
-                  altura + 0.008,
-                  f'{altura * 100:.1f}%'.replace('.', ','),
-                  ha='center',
-                  va='bottom',
-                  rotation=90,
-                  fontsize=13
-              )
-
-    colocar_valores(barras1)
-    colocar_valores(barras2)
-    colocar_valores(barras3)
-
-    ax.tick_params(
-        axis='both',
-        length=0
-    )
-
-    plt.tight_layout()
-
-    pasta = "graficos"
-
-    if not os.path.exists(pasta):
-        os.makedirs(pasta)
 
     timestamp = datetime.now().strftime(
         "%Y%m%d_%H%M%S"
@@ -5193,93 +3749,6 @@ def rel_iqa():
       TAB_REALIZADAS = TAB_REALIZADAS.copy()
       BASE_MUN_TIPO_completo = BASE_MUN_TIPO_completo.copy()
   
-      TAB_REALIZADAS["ID_POND"] = (
-          TAB_REALIZADAS["ID_POND"]
-          .fillna(0)
-      )
-  
-      BASE_MUN_TIPO_completo["ID_POND"] = (
-          BASE_MUN_TIPO_completo["ID_POND"]
-          .fillna("")
-          .astype(str)
-          .str.strip()
-      )
-  
-      # Desconsiderações por ID
-      DESC_POR_ID = (
-          BASE_MUN_TIPO_completo[
-              BASE_MUN_TIPO_completo["ID_POND"] != ""
-          ]
-          .groupby("ID_POND", as_index=False)["DESCONSIDERAÇÕES - ARSAL"]
-          .sum()
-      )
-  
-      DESC_POR_ID["ID_POND"] = (
-          pd.to_numeric(DESC_POR_ID["ID_POND"], errors="coerce")
-          .astype("Int64")
-      )
-  
-      # Reconsiderações por ID
-      RECON_POR_ID = (
-          BASE_MUN_TIPO_completo[
-              BASE_MUN_TIPO_completo["ID_POND"] != ""
-          ]
-          .groupby("ID_POND", as_index=False)["RECONSIDERAÇÕES - ARSAL"]
-          .sum()
-      )
-  
-      RECON_POR_ID["ID_POND"] = (
-          pd.to_numeric(RECON_POR_ID["ID_POND"], errors="coerce")
-          .astype("Int64")
-      )
-  
-      # Padronização dos parâmetros
-      TAB_REALIZADAS["ANÁLISE"] = np.where(
-          TAB_REALIZADAS["ANÁLISE"].isin([
-              "TURBIDEZ",
-              "COR APARENTE",
-              "PH",
-              "COLIFORMES TOTAIS",
-              "ESCHERICHIA COLI"
-          ]),
-          TAB_REALIZADAS["ANÁLISE"],
-          "DEMAIS PARAMETROS"
-      )
-  
-      TAB_REALIZADAS_ACEITO = TAB_REALIZADAS[
-          TAB_REALIZADAS["ACEITO?"] == "Validado"
-      ]
-  
-      # =========================================================
-      # 3. IDENTIFICAÇÃO DOS EXPURGOS E CONVERSÕES
-      # =========================================================
-  
-      TAB_EXPURGOS = TAB_REALIZADAS_ACEITO[
-          TAB_REALIZADAS_ACEITO["EXPURGOS - ARSAL"] == "EXPURGAR"
-      ]
-  
-      TAB_EXPURGOS_CONF = TAB_EXPURGOS[
-          TAB_EXPURGOS["CONFORMIDADE - VI"] == "Conforme"
-      ]
-  
-      TAB_SEM_EXPURGO = TAB_REALIZADAS_ACEITO[
-          TAB_REALIZADAS_ACEITO["EXPURGOS - ARSAL"] != "EXPURGAR"
-      ]
-  
-      TAB_CONF_VI_NAOCONF_ARSAL = TAB_SEM_EXPURGO[
-          (TAB_SEM_EXPURGO["CONFORMIDADE - VI"] == "Conforme") &
-          (TAB_SEM_EXPURGO["CONFORMIDADE - ARSAL"] != "Conforme") &
-          (TAB_SEM_EXPURGO["CONFORMIDADE - ARSAL"].notna())
-      ]
-  
-      TAB_NAOCONF_VI_CONF_ARSAL = TAB_SEM_EXPURGO[
-          (TAB_SEM_EXPURGO["CONFORMIDADE - VI"] != "Conforme") &
-          (TAB_SEM_EXPURGO["CONFORMIDADE - VI"].notna()) &
-          (TAB_SEM_EXPURGO["CONFORMIDADE - ARSAL"] == "Conforme")
-      ]
-  
-      # =========================================================
-      # 4. QUADRO DE PONDERAÇÕES - NAM CONF
       # =========================================================
   
       QUADRO_POND_NCONF = TAB_POND.copy()
@@ -5336,90 +3805,6 @@ def rel_iqa():
           .rename(columns={"ID_POND": "ID"})
       )
   
-      contagem_na_cv["ID"] = pd.to_numeric(
-          contagem_na_cv["ID"], errors="coerce"
-      ).astype("Int64")
-  
-      QUADRO_POND_NCONF = QUADRO_POND_NCONF.merge(
-          contagem_na_cv, on="ID", how="left"
-      )
-  
-      # Formatação dos impactos
-      colunas_impacto = [
-          "EXPURGOS",
-          "CONVERSÃO: CONFORME → NÃO CONFORME",
-          "CONVERSÃO: NÃO CONFORME → CONFORME"
-      ]
-  
-      for col in colunas_impacto:
-          QUADRO_POND_NCONF[col] = (
-              QUADRO_POND_NCONF[col]
-              .fillna(0)
-              .astype("Int64")
-              .astype("object")
-              .replace(0, "")
-          )
-  
-      # Remove somente colunas de impacto totalmente vazias.
-      # Mantém todas as linhas de ponderação.
-      for col in colunas_impacto:
-          if QUADRO_POND_NCONF[col].replace("", pd.NA).isna().all():
-              QUADRO_POND_NCONF = QUADRO_POND_NCONF.drop(
-                  columns=[col]
-              )
-  
-      # =========================================================
-      # 5. QUADRO DE PONDERAÇÕES - NAM REALIZ
-      # =========================================================
-  
-      QUADRO_POND_REALIZ = TAB_POND.copy()
-  
-      QUADRO_POND_REALIZ = QUADRO_POND_REALIZ.rename(columns={
-          QUADRO_POND_REALIZ.columns[0]: "ID",
-          QUADRO_POND_REALIZ.columns[1]: "PONDERAÇÕES (PRESTADORA)",
-          QUADRO_POND_REALIZ.columns[2]: "PONDERAÇÕES (VI)",
-          QUADRO_POND_REALIZ.columns[3]: "PONDERAÇÕES (ARSAL)",
-      })
-  
-      QUADRO_POND_REALIZ["ID"] = pd.to_numeric(
-          QUADRO_POND_REALIZ["ID"], errors="coerce"
-      ).astype("Int64")
-  
-      # Contagem de expurgos por ID
-      contagem = (
-          TAB_EXPURGOS.groupby("ID_POND")
-          .size()
-          .reset_index(name="EXPURGOS")
-          .rename(columns={"ID_POND": "ID"})
-      )
-  
-      contagem["ID"] = pd.to_numeric(
-          contagem["ID"], errors="coerce"
-      ).astype("Int64")
-  
-      QUADRO_POND_REALIZ = QUADRO_POND_REALIZ.merge(
-          contagem, on="ID", how="left"
-      )
-  
-      # Desconsiderações por ID
-      DESC_POR_ID_AUX = DESC_POR_ID.rename(
-          columns={"ID_POND": "ID"}
-      )
-  
-      QUADRO_POND_REALIZ = QUADRO_POND_REALIZ.merge(
-          DESC_POR_ID_AUX, on="ID", how="left"
-      )
-  
-      # Reconsiderações por ID
-      RECON_POR_ID_AUX = RECON_POR_ID.rename(
-          columns={"ID_POND": "ID"}
-      )
-  
-      QUADRO_POND_REALIZ = QUADRO_POND_REALIZ.merge(
-          RECON_POR_ID_AUX, on="ID", how="left"
-      )
-  
-      # Renomeia as colunas
       QUADRO_POND_REALIZ = QUADRO_POND_REALIZ.rename(columns={
           "DESCONSIDERAÇÕES - ARSAL": "DESCONSIDERAÇÕES (PLANO)",
           "RECONSIDERAÇÕES - ARSAL": "RECONSIDERAÇÕES (PLANO)"
@@ -5481,112 +3866,7 @@ def rel_iqa():
         "São Miguel dos Milagres", "Tanque Darca", "Taquarana", "União dos Palmares"
     ]
     
-    mapa_municipios = {normalizar(m): m for m in lista_oficial}
     
-    def restaurar_nomes_municipios(df, nome_coluna):
-        """
-        Restaura os nomes originais dos municípios em uma coluna do DataFrame.
-        Ignora a execução com segurança caso não seja um DataFrame ou a coluna não exista.
-        """
-        # Valida se é um DataFrame do pandas
-        if not isinstance(df, pd.DataFrame):
-            return df
-        
-        # Valida se a coluna informada existe no DataFrame
-        if nome_coluna not in df.columns:
-            return df
-    
-        df[nome_coluna] = (
-            df[nome_coluna]
-            .apply(normalizar)
-            .map(mapa_municipios)
-            .fillna(df[nome_coluna])
-        )
-        return df
-
-    TAB_MUN_FINAL = restaurar_nomes_municipios(TAB_MUN_FINAL, 'MUNICÍPIO')
-
-    
-    lista_oficial_parametros = [
-        "DBO", 
-        "DQO", 
-        "Materiais Flutuantes", 
-        "Temperatura", 
-        "pH", 
-        "Óleos e Graxas", 
-        "Demais Parâmetros", 
-        "Escherichia coli", 
-        "Coliformes Totais", 
-        "Cor Aparente", 
-        "Cloro residual livre", 
-        "Turbidez"
-    ]
-    
-    # Cria o dicionário de mapeamento: {'CHAVE_NORMALIZADA': 'Nome Original'}
-    mapa_parametros = {normalizar(p): p for p in lista_oficial_parametros}
-    
-    def restaurar_nomes_parametros(df, nome_coluna):
-        """
-        Restaura os nomes originais dos parâmetros em uma coluna do DataFrame.
-        Ignora a execução com segurança caso não seja um DataFrame ou a coluna não exista.
-        """
-        # Valida se é um DataFrame do pandas
-        if not isinstance(df, pd.DataFrame):
-            return df
-        
-        # Valida se a coluna informada existe no DataFrame
-        if nome_coluna not in df.columns:
-            return df
-    
-        df[nome_coluna] = (
-            df[nome_coluna]
-            .apply(normalizar)
-            .map(mapa_parametros)
-            .fillna(df[nome_coluna]) # Mantém o valor anterior se não encontrar correspondência
-        )
-        return df
-
-    TAB_TIPO = restaurar_nomes_parametros(TAB_TIPO, 'ANÁLISE')
-    
-
-    TAB_MUN_FINAL = TAB_MUN_FINAL[:-1]
-
-    def remove_acentos(txt):
-      return ''.join(c for c in unicodedata.normalize('NFD', txt)
-                    if unicodedata.category(c) != 'Mn')
-
-    TAB_MUN_FINAL['MUNICÍPIO_SORT'] = TAB_MUN_FINAL['MUNICÍPIO'].apply(remove_acentos)
-
-    TAB_MUN_FINAL = TAB_MUN_FINAL.sort_values(by='MUNICÍPIO_SORT', ascending=False)
-    TAB_MUN_FINAL = TAB_MUN_FINAL.drop(columns=['MUNICÍPIO_SORT'])
-
-    TAB_TIPO= TAB_TIPO.sort_values(by="ANÁLISE", ascending=False)
-
-
-    # Plano de amostragem vs análises realizadas por município
-
-    espacamento = 1.5
-    y = np.arange(len(TAB_MUN_FINAL["MUNICÍPIO"])) * espacamento
-    largura = 0.4  # menor para caber 3 barras separadas
-
-    fig, ax3 = plt.subplots(figsize=(12, len(TAB_MUN_FINAL["MUNICÍPIO"]) * 0.4 * espacamento))
-
-    bars1 = ax3.barh(y + largura,   TAB_MUN_FINAL["ANALISES REALIZADAS"],                  height=largura, label="ANALISES REALIZADAS",                  color="green")
-    bars2 = ax3.barh(y,             TAB_MUN_FINAL["PLANO DE AMOSTRAGEM AJUSTADO - ARSAL"], height=largura, label="PLANO DE AMOSTRAGEM AJUSTADO - ARSAL", color="skyblue")
-    bars3 = ax3.barh(y - largura,   TAB_MUN_FINAL["EXPURGOS TOTAIS"],                      height=largura, label="EXPURGOS",                              color="orange")
-
-    ax3.set_yticks(y)
-    ax3.set_yticklabels(TAB_MUN_FINAL["MUNICÍPIO"])
-    ax3.set_xlabel("Amostras", fontsize=14)
-
-    for bar in bars1:
-      val = int(bar.get_width())
-      if val > 0:
-        ax3.text(bar.get_width() + 0.5, bar.get_y() + bar.get_height()/2,
-                f'{val}', va='center', fontsize=13)
-
-    for bar in bars2:
-      val = int(bar.get_width())
       if val > 0:
         ax3.text(bar.get_width() + 0.5, bar.get_y() + bar.get_height()/2,
                 f'{val}', va='center', fontsize=13)
@@ -5641,97 +3921,7 @@ def rel_iqa():
     plt.show()
 
 
-    # IQA por município
-
-    espacamento = 1.5
-    y = np.arange(len(TAB_MUN_FINAL["MUNICÍPIO"])) * espacamento
-    largura = 0.6
-
-    fig, ax5 = plt.subplots(figsize=(12, len((TAB_MUN_FINAL["MUNICÍPIO"]))*0.4*espacamento))
-
-    bars1 = ax5.barh(y + largura/2, TAB_MUN_FINAL["IQA (%)"], height=largura, label="IQA(%)", color="orange")
-
-    ax5.set_yticks(y)
-    ax5.set_yticklabels(TAB_MUN_FINAL["MUNICÍPIO"])
-    ax5.set_xlabel("IQA (%)", fontsize=14)
-
-    for bar in bars1:
-      ax5.text(bar.get_width() + 0.5, bar.get_y() + bar.get_height()/2,
-              f'{bar.get_width():.1f}', va='center', fontsize=13)
-
-    ax5.tick_params(axis='y', labelsize=13)
-    ax5.tick_params(axis='x', labelsize=13)
-
-    ax5.grid(axis='x', linestyle='--', alpha=0.1)
-    ax5.spines["top"].set_visible(False)
-    ax5.spines["right"].set_visible(False)
-    ax5.legend(fontsize=14)
-
-    plt.savefig("grafico_iqa_mun.png", dpi=300, bbox_inches="tight")
-
-    plt.show()
-
-
-    # Plano de amostragem vs análises realizadas por tipo de análise
-
-    TAB_TIPO["PLANO DE AMOSTRAGEM AJUSTADO - ARSAL"] = TAB_TIPO["PLANO DE AMOSTRAGEM AJUSTADO - ARSAL"].astype('Int64')
-
-    x = np.arange(len(TAB_TIPO["ANÁLISE"]))
-    largura = 0.6
-
-    fig, ax6 = plt.subplots(figsize=(10, 8))
-
-    TAB_TIPO["ANALISES REALIZADAS"] = (
-        pd.to_numeric(TAB_TIPO["ANALISES REALIZADAS"], errors="coerce")
-        .replace([np.inf, -np.inf], np.nan)
-        .fillna(0)
-    )
-
-    barras = ax6.bar(x, TAB_TIPO["ANALISES REALIZADAS"], width=largura, label="ANALISES REALIZADAS", color='skyblue')
-    ax6.plot(x, TAB_TIPO["PLANO DE AMOSTRAGEM AJUSTADO - ARSAL"], label="PLANO DE AMOSTRAGEM AJUSTADO - ARSAL", color='green', marker='o', linewidth=2, linestyle='--')
-
-    for barra in barras:
-      altura = barra.get_height()
-      ax6.text(barra.get_x() + barra.get_width()/2, altura/2, f'{altura}', ha='center', va='center', color='black', fontsize=13)
-
-    for p, valor in enumerate(TAB_TIPO["PLANO DE AMOSTRAGEM AJUSTADO - ARSAL"]):
-      ax6.text(x[p] + 0.1, valor + 1.5, f'{valor}', ha='left', va='bottom', color='green', fontsize=13)
-
-    ax6.grid(True, linestyle='--', alpha=0.1)
-
-    ax6.set_xticks(x)
-    ax6.set_xticklabels(TAB_TIPO["ANÁLISE"], rotation=30)
-
-    ax6.legend()
-
-    ax6.set_ylabel('Amostras')
-
-    plt.savefig("grafico_plan_realiz_tipo.png", dpi=300, bbox_inches="tight")
-
-    plt.show()
-
-
-    # Análises realizadas vs Análises conformes por tipo de análise
-
-    espacamento = 1.5
-    y = np.arange(len(TAB_TIPO["ANÁLISE"])) * espacamento
-    largura = 0.6
-
-    fig, ax7 = plt.subplots(figsize=(12, len((TAB_TIPO["ANÁLISE"]))*0.5*espacamento))
-
-    TAB_TIPO["ANALISES CONFORMES"] = (
-        pd.to_numeric(TAB_TIPO["ANALISES CONFORMES"], errors="coerce")
-        .replace([np.inf, -np.inf], np.nan)
-        .fillna(0)
-    )
-    
-    TAB_TIPO["EXPURGOS CONFORMES"] = (
-        pd.to_numeric(TAB_TIPO["EXPURGOS CONFORMES"], errors="coerce")
-        .replace([np.inf, -np.inf], np.nan)
-        .fillna(0)
-    )
-
-    bars1 = ax7.barh(y + largura/2, TAB_TIPO["ANALISES CONFORMES"] - TAB_TIPO["EXPURGOS CONFORMES"], height=largura, label="ANALISES CONFORMES (SUBTRAINDO OS EXPURGOS CONFORMES)", color="green")
+EXPURGOS CONFORMES"], height=largura, label="ANALISES CONFORMES (SUBTRAINDO OS EXPURGOS CONFORMES)", color="green")
     bars2 = ax7.barh(y - largura/2, TAB_TIPO["ANALISES REALIZADAS"] - TAB_TIPO["EXPURGOS TOTAIS"], height=largura, label="ANALISES REALIZADAS (SUBTRAINDO OS EXPURGOS TOTAIS)", color="orange")
 
     ax7.set_yticks(y)
@@ -6054,143 +4244,7 @@ def rel_iqa():
   return nome_arq
 
 
-##############################################################################################################################################################################################################################
 
-# ELABORAÇÃO DE RELATÓRIO AUTOMATIZADO - IQA E IQE
-
-def rel_iqa_iqe():
-
-  # DEFININDO E AJUSTANDO AS TABELAS BASES - IQA
-  
-  def base(PLAN_MUN_TIPO, PLAN_REALIZADAS, PLAN_POND, MES_ANO):
-
-    arquivo_saida   = "PLANO_TRATADO.xlsx"
-    coluna_valor    = "PLANO"
-    coluna_desc     = "DESCONSIDERAÇÕES - ARSAL"
-    coluna_recons    = "RECONSIDERAÇÕES - ARSAL"
-    coluna_id_pond  = "ID_POND"
-
-    BASE_MUN_TIPO = PLAN_MUN_TIPO
-
-    BASE_MUN_TIPO = BASE_MUN_TIPO.dropna(subset=['PLANO'])
-
-    mes, ano = MES_ANO.split("-")
-    ano = ano[:4]
-
-    meses_en = {
-      "JANEIRO": "January", "FEVEREIRO": "February", "MARÇO": "March",
-      "ABRIL": "April", "MAIO": "May", "JUNHO": "June",
-      "JULHO": "July", "AGOSTO": "August", "SETEMBRO": "September",
-      "OUTUBRO": "October", "NOVEMBRO": "November", "DEZEMBRO": "December"
-    }
-
-    mes = meses_en[mes]
-
-    BASE_MUN_TIPO["Parâmetros"] = BASE_MUN_TIPO["Parâmetros"].replace({
-      "Cor": "Cor Aparente", "Residual de Cloro Livre": "Cloro residual livre",
-      "Residual de cloro livre": "Cloro residual livre", "Cor aparente": "Cor Aparente",
-      "Cloro": "Cloro residual livre",
-      "Cloro Residual Livre": "Cloro residual livre", "Cloro Residual livre": "Cloro residual livre", "Cloro residual Livre": "Cloro residual livre",
-      "Cloro Livre": "Cloro residual livre", "Cloro livre": "Cloro residual livre", "PH": "pH", "ph": "pH", "Ph": "pH"
-    })
-
-    parametros_principais = [
-      "Turbidez", "Cor Aparente", "pH",
-      "Cloro residual livre", "Coliformes Totais", "Escherichia coli"
-    ]
-
-    BASE_MUN_TIPO["Parâmetros"] = BASE_MUN_TIPO["Parâmetros"].apply(
-      lambda x: x if x in parametros_principais else "Demais Parâmetros"
-    )
-
-    BASE_MUN_TIPO[coluna_id_pond] = BASE_MUN_TIPO[coluna_id_pond].fillna("").astype(str).str.strip()
-
-    colunas_chave = ["Cidade", "Parâmetros", coluna_id_pond]
-
-    BASE_MUN_TIPO_agrupado = BASE_MUN_TIPO.groupby(
-      colunas_chave, as_index=False
-    ).agg(
-      **{
-        coluna_valor: (coluna_valor, "sum"),
-        coluna_desc:  (coluna_desc,  "sum"),
-        coluna_recons:  (coluna_recons,  "sum")
-      }
-    )
-
-    cols = [c for c in BASE_MUN_TIPO_agrupado.columns if c != coluna_id_pond] + [coluna_id_pond]
-    BASE_MUN_TIPO_agrupado = BASE_MUN_TIPO_agrupado[cols]
-
-    BASE_MUN_TIPO_agrupado.insert(0, "MÊS", mes)
-    BASE_MUN_TIPO_agrupado.insert(1, "ANO", ano)
-
-    municipios = BASE_MUN_TIPO_agrupado["Cidade"].unique()
-    combinacoes_principais = pd.DataFrame(
-      list(itertools.product([mes], [ano], municipios, parametros_principais, [""])),
-      columns=["MÊS", "ANO", "Cidade", "Parâmetros", coluna_id_pond]
-    )
-
-    BASE_MUN_TIPO_principais = pd.merge(
-      combinacoes_principais, BASE_MUN_TIPO_agrupado,
-      on=["MÊS", "ANO", "Cidade", "Parâmetros", coluna_id_pond], how="left"
-    )
-    BASE_MUN_TIPO_principais[coluna_valor] = BASE_MUN_TIPO_principais[coluna_valor].fillna(0)
-    BASE_MUN_TIPO_principais[coluna_desc]  = BASE_MUN_TIPO_principais[coluna_desc].fillna(0)
-    BASE_MUN_TIPO_principais[coluna_recons]  = BASE_MUN_TIPO_principais[coluna_recons].fillna(0)
-
-    BASE_COM_ID = BASE_MUN_TIPO_agrupado[
-      BASE_MUN_TIPO_agrupado[coluna_id_pond] != ""
-    ]
-
-    BASE_MUN_TIPO_demais = BASE_MUN_TIPO_agrupado[
-      (BASE_MUN_TIPO_agrupado["Parâmetros"] == "Demais Parâmetros") &
-      (BASE_MUN_TIPO_agrupado[coluna_id_pond] == "")
-    ]
-
-    BASE_MUN_TIPO_completo = pd.concat(
-      [BASE_MUN_TIPO_principais, BASE_COM_ID, BASE_MUN_TIPO_demais],
-      ignore_index=True
-    )
-
-    cols = [c for c in BASE_MUN_TIPO_completo.columns if c != coluna_id_pond] + [coluna_id_pond]
-    BASE_MUN_TIPO_completo = BASE_MUN_TIPO_completo[cols]
-
-    BASE_MUN_TIPO_completo.to_excel(arquivo_saida, index=False)
-
-    BASE_MUN = BASE_MUN_TIPO_agrupado.groupby("Cidade", as_index=False)[coluna_valor].sum()
-    BASE_MUN = BASE_MUN.rename(columns={"Cidade": "MUNICÍPIO", "PLANO": "PLANO DE AMOSTRAGEM"})
-    BASE_MUN["MUNICÍPIO"] = BASE_MUN["MUNICÍPIO"].str.upper().apply(unidecode)
-
-    BASE_TIPO = BASE_MUN_TIPO_agrupado.groupby("Parâmetros", as_index=False)[coluna_valor].sum()
-    BASE_TIPO = BASE_TIPO.rename(columns={"Parâmetros": "ANÁLISE", "PLANO": "PLANO DE AMOSTRAGEM"})
-    BASE_TIPO["ANÁLISE"] = BASE_TIPO["ANÁLISE"].str.upper().apply(unidecode)
-
-    BASE_REALIZADAS = PLAN_REALIZADAS
-
-    BASE_REALIZADAS["ANÁLISE"] = BASE_REALIZADAS["ANÁLISE"].replace({
-      "Cor": "Cor Aparente", "Residual de Cloro Livre": "Cloro residual livre",
-      "Residual de cloro livre": "Cloro residual livre", "Cor aparente": "Cor Aparente",
-      "Cloro": "Cloro residual livre",
-      "Cloro Residual Livre": "Cloro residual livre", "Cloro Residual livre": "Cloro residual livre", "Cloro residual Livre": "Cloro residual livre",
-      "Cloro Livre": "Cloro residual livre", "Cloro livre": "Cloro residual livre", "PH": "pH", "ph": "pH", "Ph": "pH"})
-
-    BASE_REALIZADAS["CIDADE"] = BASE_REALIZADAS["CIDADE"].str.upper().apply(unidecode)
-    BASE_REALIZADAS["ANÁLISE"] = BASE_REALIZADAS["ANÁLISE"].str.upper().apply(unidecode)
-
-    BASE_POND = PLAN_POND
-
-    return (BASE_MUN, BASE_TIPO, BASE_REALIZADAS, BASE_POND, BASE_MUN_TIPO_completo)
-
-
-
-  # DEFININDO E AJUSTANDO AS TABELAS BASES - IQE
-
-  def base_IQE(PLAN_MUN_TIPO_IQE, PLAN_REALIZADAS_IQE, PLAN_POND_IQE, TRIM_ANO):
-
-    arquivo_saida  = "PLANO_TRATADO_IQE.xlsx"
-    coluna_valor   = "PLANO"
-    coluna_desc    = "DESCONSIDERAÇÕES - ARSAL"
-    coluna_recons  = "RECONSIDERAÇÕES - ARSAL"
-    coluna_id_pond = "ID_POND"
 
     BASE_MUN_TIPO_IQE = PLAN_MUN_TIPO_IQE
 
@@ -6250,103 +4304,7 @@ def rel_iqa_iqe():
     BASE_MUN_TIPO_IQE_principais = pd.merge(
       combinacoes_principais, BASE_MUN_TIPO_IQE_agrupado,
       on=["TRIMESTRE", "ANO CONTRATUAL", "Cidade", "Parâmetros", coluna_id_pond], how="left"
-    )
-    BASE_MUN_TIPO_IQE_principais[coluna_valor] = BASE_MUN_TIPO_IQE_principais[coluna_valor].fillna(0)
-    BASE_MUN_TIPO_IQE_principais[coluna_desc]  = BASE_MUN_TIPO_IQE_principais[coluna_desc].fillna(0)
-    BASE_MUN_TIPO_IQE_principais[coluna_recons] = BASE_MUN_TIPO_IQE_principais[coluna_recons].fillna(0)
-
-    BASE_COM_ID_IQE = BASE_MUN_TIPO_IQE_agrupado[
-      BASE_MUN_TIPO_IQE_agrupado[coluna_id_pond] != ""
-    ]
-
-    BASE_MUN_TIPO_IQE_demais = BASE_MUN_TIPO_IQE_agrupado[
-      (BASE_MUN_TIPO_IQE_agrupado["Parâmetros"] == "Demais Parâmetros") &
-      (BASE_MUN_TIPO_IQE_agrupado[coluna_id_pond] == "")
-    ]
-
-    BASE_MUN_TIPO_IQE_completo = pd.concat(
-      [BASE_MUN_TIPO_IQE_principais, BASE_COM_ID_IQE, BASE_MUN_TIPO_IQE_demais],
-      ignore_index=True
-    )
-
-    cols = [c for c in BASE_MUN_TIPO_IQE_completo.columns if c != coluna_id_pond] + [coluna_id_pond]
-    BASE_MUN_TIPO_IQE_completo = BASE_MUN_TIPO_IQE_completo[cols]
-
-    BASE_MUN_TIPO_IQE_completo.to_excel(arquivo_saida, index=False)
-
-    BASE_MUN_IQE = BASE_MUN_TIPO_IQE_agrupado.groupby("Cidade", as_index=False)[coluna_valor].sum()
-    BASE_MUN_IQE = BASE_MUN_IQE.rename(columns={"Cidade": "MUNICÍPIO", "PLANO": "PLANO DE AMOSTRAGEM"})
-    BASE_MUN_IQE["MUNICÍPIO"] = BASE_MUN_IQE["MUNICÍPIO"].str.upper().apply(unidecode)
-
-    BASE_TIPO_IQE = BASE_MUN_TIPO_IQE_agrupado.groupby("Parâmetros", as_index=False)[coluna_valor].sum()
-    BASE_TIPO_IQE = BASE_TIPO_IQE.rename(columns={"Parâmetros": "ANÁLISE", "PLANO": "PLANO DE AMOSTRAGEM"})
-    BASE_TIPO_IQE["ANÁLISE"] = BASE_TIPO_IQE["ANÁLISE"].str.upper().apply(unidecode)
-
-    BASE_REALIZADAS_IQE = PLAN_REALIZADAS_IQE
-
-    BASE_REALIZADAS_IQE["ANÁLISE"] = BASE_REALIZADAS_IQE["ANÁLISE"].replace({
-      "DBO - 5 dias"          : "DBO",
-      "Óleos e Graxas Totais" : "Óleos e Graxas",
-      "Partículas Flutuantes" : "Materiais Flutuantes",
-      "pH (a 25°C)"           : "pH"
-    })
-    BASE_REALIZADAS_IQE["CIDADE"]  = BASE_REALIZADAS_IQE["CIDADE"].str.upper().apply(unidecode)
-    BASE_REALIZADAS_IQE["ANÁLISE"] = BASE_REALIZADAS_IQE["ANÁLISE"].str.upper().apply(unidecode)
-
-    BASE_POND_IQE = PLAN_POND_IQE
-
-    return (BASE_MUN_IQE, BASE_TIPO_IQE, BASE_REALIZADAS_IQE, BASE_POND_IQE, BASE_MUN_TIPO_IQE_completo)
-
-
-  def base_IUA_IUE(iua_iue_economias, iua_iue_evte):
-
-    status_validos = ["ATIVA", "DISPONIVEL", "INATIVA"]
-    sim_validos = ["SIM", "S", "TRUE", "1"]
-
-    def padroniza(s):
-        return (s.astype("string")
-                 .str.strip()
-                 .str.upper()
-                 .str.normalize("NFKD")
-                 .str.encode("ascii", errors="ignore")
-                 .str.decode("utf-8")
-                 .str.replace(r"\s+", " ", regex=True)
-                 .str.strip())
-
-    # ------------------------------------------------------------------
-    # Base de economias
-    # ------------------------------------------------------------------
-    df_vi = iua_iue_economias.copy()
-    df_arsal = iua_iue_economias.copy()
-
-    df_vi["UA_pad"] = padroniza(df_vi["UA - VI"])
-    df_vi["UE_pad"] = padroniza(df_vi["UE - VI"])
-    df_vi["Municipio"] = padroniza(df_vi["Municipio"])
-
-    df_arsal["UA_pad"] = padroniza(df_arsal["UA - ARSAL"])
-    df_arsal["UE_pad"] = padroniza(df_arsal["UE - ARSAL"])
-    df_arsal["Municipio"] = padroniza(df_arsal["Municipio"])
-
-    # Garantir que N Economias seja numérico
-    df_vi["N Economias - VI"] = pd.to_numeric(
-        df_vi["N Economias - VI"], errors="coerce").fillna(0)
-    df_arsal["N Economias - ARSAL"] = pd.to_numeric(
-        df_arsal["N Economias - ARSAL"], errors="coerce").fillna(0)
-
-    # ------------------------------------------------------------------
-    # E potencial por município - VI
-    # ------------------------------------------------------------------
-    df_vi = df_vi[padroniza(df_vi["Integra_area_concessao?"]).isin(sim_validos)]
-
-    pot_agua_vi = (df_vi[df_vi["UA_pad"].isin(status_validos)]
-                   .groupby("Municipio", as_index=False)["N Economias - VI"]
-                   .sum()
-                   .rename(columns={"N Economias - VI": "E potencial agua - VI"}))
-
-    pot_esgoto_vi = (df_vi[df_vi["UE_pad"].isin(status_validos)]
-                     .groupby("Municipio", as_index=False)["N Economias - VI"]
-                     .sum()
-                     .rename(columns={"N Economias - VI": "E potencial esgoto - VI"}))
+    
 
     potenciais_vi = pot_agua_vi.merge(pot_esgoto_vi, on="Municipio", how="outer")
 
@@ -6401,108 +4359,7 @@ def rel_iqa_iqe():
         iua_iue_analise_vi["E potencial agua - VI"] / iua_iue_analise_vi["E total agua"],
         np.nan,
     )
-    iua_iue_analise_vi["IUE"] = np.where(
-        iua_iue_analise_vi["E total esgoto"] > 0,
-        iua_iue_analise_vi["E potencial esgoto - VI"] / iua_iue_analise_vi["E total esgoto"],
-        np.nan,
-    )
-
-    # ------------------------------------------------------------------
-    # Índices - ARSAL
-    # ------------------------------------------------------------------
-    cols_pot_ar = ["E potencial agua - ARSAL", "E potencial esgoto - ARSAL"]
-    iua_iue_analise_arsal[cols_pot_ar] = iua_iue_analise_arsal[cols_pot_ar].fillna(0)
-
-    iua_iue_analise_arsal["IUA"] = np.where(
-        iua_iue_analise_arsal["E total agua"] > 0,
-        iua_iue_analise_arsal["E potencial agua - ARSAL"] / iua_iue_analise_arsal["E total agua"],
-        np.nan,
-    )
-    iua_iue_analise_arsal["IUE"] = np.where(
-        iua_iue_analise_arsal["E total esgoto"] > 0,
-        iua_iue_analise_arsal["E potencial esgoto - ARSAL"] / iua_iue_analise_arsal["E total esgoto"],
-        np.nan,
-    )
-
-    # ------------------------------------------------------------------
-    # Colunas finais
-    # ------------------------------------------------------------------
-    iua_iue_analise_vi = iua_iue_analise_vi[[
-        "Municipio",
-        "E potencial agua - VI", "E total agua", "IUA",
-        "E potencial esgoto - VI", "E total esgoto", "IUE",
-    ]].sort_values("Municipio").reset_index(drop=True)
-
-    iua_iue_analise_arsal = iua_iue_analise_arsal[[
-        "Municipio",
-        "E potencial agua - ARSAL", "E total agua", "IUA",
-        "E potencial esgoto - ARSAL", "E total esgoto", "IUE",
-    ]].sort_values("Municipio").reset_index(drop=True)
-
-    # Remover sufixos dos nomes das colunas ainda persistentes
     
-    iua_iue_analise_vi = iua_iue_analise_vi.rename(columns={
-        "E potencial agua - VI": "E potencial agua",
-        "E potencial esgoto - VI": "E potencial esgoto",
-    })
-
-    iua_iue_analise_arsal = iua_iue_analise_arsal.rename(columns={
-        "E potencial agua - ARSAL": "E potencial agua",
-        "E potencial esgoto - ARSAL": "E potencial esgoto",
-    })
-
-    #st.dataframe(iua_iue_analise_arsal)
-
-    return iua_iue_analise_arsal, iua_iue_analise_vi
-
-
-
-  # COLETANDO AS INFORMAÇÕES GERAIS
-  
-  def infos_gerais (TAB_INFO):
-
-    mes_ing = TAB_INFO["INFORMAÇÃO"][3]
-    ano = TAB_INFO["INFORMAÇÃO"][1]
-
-    meses = {
-    'January': 'JANEIRO',
-    'February': 'FEVEREIRO',
-    'March': 'MARÇO',
-    'April': 'ABRIL',
-    'May': 'MAIO',
-    'June': 'JUNHO',
-    'July': 'JULHO',
-    'August': 'AGOSTO',
-    'September': 'SETEMBRO',
-    'October': 'OUTUBRO',
-    'November': 'NOVEMBRO',
-    'December': 'DEZEMBRO'
-    }
-
-    mes = meses[mes_ing]
-    MES_ANO = mes + '-' + str(ano)
-    mes_min = mes.lower()
-
-    trimestre = TAB_INFO["INFORMAÇÃO"][4]
-    ANO_CONTRAT = TAB_INFO["INFORMAÇÃO"][2]
-
-    TRIM_ANO = (trimestre + ' - ANO ' + str(ANO_CONTRAT)).upper()
-    TRIMMIN_ANO = TRIM_ANO.lower()
-
-    MESMIN_ANO = mes_min + ' de ' + str(ano)
-
-    PRESTADORA_SIGLA = TAB_INFO["INFORMAÇÃO"][0]
-
-    if PRESTADORA_SIGLA == "BRK":
-      PRESTADORA = "BRK Ambiental"
-    elif PRESTADORA_SIGLA == "ADS":
-      PRESTADORA = "Conasa Águas do Sertão"
-    else:
-      PRESTADORA = "Verde Ambiental Alagoas"
-
-    META = TAB_INFO ["INFORMAÇÃO"][11]
-
-    META = float(META)
 
     META = "100%" if META >= 1 else f"{META*100:.1f}%".replace('.', ',').rstrip('0').rstrip(',')
 
@@ -7842,87 +5699,7 @@ def rel_iqa_iqe():
         ('$GRAF_COMP_IUES',                 'grafico_2_iue_pot_total.png',       'width', 6.5),
     ]
 
-    for ph, img, dim, valor in placeholders:
-        replace_placeholder_with_image(doc, ph, img, dim, valor)
-
-    return doc
-  
-
-  # ANÁLISE POR MUNICÍPIO
-
-  def analise_mun(TAB_MUN, TAB_REALIZADAS, BASE_MUN_TIPO_completo, TAB_MUN_IQE, TAB_REALIZADAS_IQE, BASE_MUN_TIPO_IQE_completo):
-
-    # IQA
-
-    BASE_MUN_TIPO_completo["Cidade"] = BASE_MUN_TIPO_completo["Cidade"].str.upper().apply(unidecode)
-
-    DESC_MUN = (
-      BASE_MUN_TIPO_completo
-      .groupby("Cidade", as_index=False)["DESCONSIDERAÇÕES - ARSAL"]
-      .sum()
-      .rename(columns={
-        "Cidade": "MUNICÍPIO",
-        "DESCONSIDERAÇÕES - ARSAL": "DESCONSIDERAÇÕES DO PLANO"
-      })
-    )
-
-    RECON_MUN = (
-      BASE_MUN_TIPO_completo
-      .groupby("Cidade", as_index=False)["RECONSIDERAÇÕES - ARSAL"]
-      .sum()
-      .rename(columns={
-        "Cidade": "MUNICÍPIO",
-        "RECONSIDERAÇÕES - ARSAL": "RECONSIDERAÇÕES DO PLANO"
-      })
-    )
-
-    TAB_MUN = TAB_MUN.merge(DESC_MUN, on="MUNICÍPIO", how="left")
-    TAB_MUN = TAB_MUN.merge(RECON_MUN, on="MUNICÍPIO", how="left")
-    TAB_MUN["DESCONSIDERAÇÕES DO PLANO"] = TAB_MUN["DESCONSIDERAÇÕES DO PLANO"].fillna(0).astype('Int64')
-    TAB_MUN["RECONSIDERAÇÕES DO PLANO"] = TAB_MUN["RECONSIDERAÇÕES DO PLANO"].fillna(0).astype('Int64')
-    TAB_MUN["PLANO DE AMOSTRAGEM AJUSTADO - ARSAL"] = (TAB_MUN["PLANO DE AMOSTRAGEM"] - TAB_MUN["DESCONSIDERAÇÕES DO PLANO"] + TAB_MUN["RECONSIDERAÇÕES DO PLANO"]).astype('Int64')
-
-    TAB_REALIZADAS_ACEITO          = TAB_REALIZADAS[TAB_REALIZADAS["ACEITO?"] == "Validado"]
-    TAB_REALIZADAS_ACEITO_CONF     = TAB_REALIZADAS_ACEITO[TAB_REALIZADAS["CONFORMIDADE - ARSAL"] == "Conforme"]
-    TAB_REALIZADAS_ACEITO_CONF_VI     = TAB_REALIZADAS_ACEITO[TAB_REALIZADAS["CONFORMIDADE - VI"] == "Conforme"]
-    TAB_REALIZADAS_ACEITO_NAOCONF  = TAB_REALIZADAS_ACEITO[(TAB_REALIZADAS["CONFORMIDADE - ARSAL"] != "Conforme") & (TAB_REALIZADAS["CONFORMIDADE - ARSAL"].notna())]
-    TAB_REALIZADAS_ACEITO_NAOCONF_VI  = TAB_REALIZADAS_ACEITO[(TAB_REALIZADAS["CONFORMIDADE - VI"] != "Conforme") & (TAB_REALIZADAS["CONFORMIDADE - VI"].notna())]
-    TAB_REALIZADAS_ACEITO_CONF_EXP    = TAB_REALIZADAS_ACEITO_CONF[TAB_REALIZADAS["EXPURGOS - ARSAL"] == "EXPURGAR"]
-    TAB_REALIZADAS_ACEITO_CONF_EXP_VI    = TAB_REALIZADAS_ACEITO_CONF_VI[TAB_REALIZADAS["EXPURGOS - ARSAL"] == "EXPURGAR"]
-    TAB_REALIZADAS_ACEITO_NAOCONF_EXP = TAB_REALIZADAS_ACEITO_NAOCONF[TAB_REALIZADAS["EXPURGOS - ARSAL"] == "EXPURGAR"]
-    TAB_REALIZADAS_ACEITO_NAOCONF_EXP_VI = TAB_REALIZADAS_ACEITO_NAOCONF_VI[TAB_REALIZADAS["EXPURGOS - ARSAL"] == "EXPURGAR"]
-
-    CONF_VI_NAOCONF_ARSAL = TAB_REALIZADAS_ACEITO[
-        (TAB_REALIZADAS_ACEITO["CONFORMIDADE - VI"] == "Conforme") &
-        (TAB_REALIZADAS_ACEITO["CONFORMIDADE - ARSAL"] != "Conforme") &
-        (TAB_REALIZADAS_ACEITO["CONFORMIDADE - ARSAL"].notna()) &
-        (TAB_REALIZADAS_ACEITO["EXPURGOS - ARSAL"] != "EXPURGAR")
-    ]
-
-    NAOCONF_VI_CONF_ARSAL = TAB_REALIZADAS_ACEITO[
-        (TAB_REALIZADAS_ACEITO["CONFORMIDADE - VI"] != "Conforme") &
-        (TAB_REALIZADAS_ACEITO["CONFORMIDADE - VI"].notna()) &
-        (TAB_REALIZADAS_ACEITO["CONFORMIDADE - ARSAL"] == "Conforme") &
-        (TAB_REALIZADAS_ACEITO["EXPURGOS - ARSAL"] != "EXPURGAR")
-    ]
-
-    contagem_conf_vi_naoconf_arsal = (
-        CONF_VI_NAOCONF_ARSAL.groupby("CIDADE").size()
-        .reset_index(name="CONF VI → NÃO CONF ARSAL")
-    )
-
-    contagem_naoconf_vi_conf_arsal = (
-        NAOCONF_VI_CONF_ARSAL.groupby("CIDADE").size()
-        .reset_index(name="NÃO CONF VI → CONF ARSAL")
-    )
-
-    TAB_MUN = TAB_MUN.merge(contagem_conf_vi_naoconf_arsal, left_on='MUNICÍPIO', right_on='CIDADE', how='left')
-    TAB_MUN = TAB_MUN.drop(columns='CIDADE')
-    TAB_MUN["CONF VI → NÃO CONF ARSAL"] = TAB_MUN["CONF VI → NÃO CONF ARSAL"].fillna(0).astype('Int64')
-
-    TAB_MUN = TAB_MUN.merge(contagem_naoconf_vi_conf_arsal, left_on='MUNICÍPIO', right_on='CIDADE', how='left')
-    TAB_MUN = TAB_MUN.drop(columns='CIDADE')
-    TAB_MUN["NÃO CONF VI → CONF ARSAL"] = TAB_MUN["NÃO CONF VI → CONF ARSAL"].fillna(0).astype('Int64')
+    f].fillna(0).astype('Int64')
 
     contagem_tot = TAB_REALIZADAS_ACEITO.groupby('CIDADE').size().reset_index(name='ANALISES REALIZADAS')
     TAB_MUN = TAB_MUN.merge(contagem_tot, left_on='MUNICÍPIO', right_on='CIDADE', how='left')
@@ -8078,96 +5855,7 @@ def rel_iqa_iqe():
         (TAB_REALIZADAS_ACEITO_IQE["EXPURGOS - ARSAL"] != "EXPURGAR")
     ]
 
-    contagem_conf_vi_naoconf_arsal_IQE = (
-        CONF_VI_NAOCONF_ARSAL_IQE.groupby("CIDADE").size()
-        .reset_index(name="CONF VI → NÃO CONF ARSAL")
-    )
-
-    contagem_naoconf_vi_conf_arsal_IQE = (
-        NAOCONF_VI_CONF_ARSAL_IQE.groupby("CIDADE").size()
-        .reset_index(name="NÃO CONF VI → CONF ARSAL")
-    )
-
-    TAB_MUN_IQE = TAB_MUN_IQE.merge(contagem_conf_vi_naoconf_arsal_IQE, left_on='MUNICÍPIO', right_on='CIDADE', how='left')
-    TAB_MUN_IQE = TAB_MUN_IQE.drop(columns='CIDADE')
-    TAB_MUN_IQE["CONF VI → NÃO CONF ARSAL"] = TAB_MUN_IQE["CONF VI → NÃO CONF ARSAL"].fillna(0).astype('Int64')
-
-    TAB_MUN_IQE = TAB_MUN_IQE.merge(contagem_naoconf_vi_conf_arsal_IQE, left_on='MUNICÍPIO', right_on='CIDADE', how='left')
-    TAB_MUN_IQE = TAB_MUN_IQE.drop(columns='CIDADE')
-    TAB_MUN_IQE["NÃO CONF VI → CONF ARSAL"] = TAB_MUN_IQE["NÃO CONF VI → CONF ARSAL"].fillna(0).astype('Int64')
-
-    contagem_tot_IQE = TAB_REALIZADAS_ACEITO_IQE.groupby('CIDADE').size().reset_index(name='ANALISES REALIZADAS')
-    TAB_MUN_IQE = TAB_MUN_IQE.merge(contagem_tot_IQE, left_on='MUNICÍPIO', right_on='CIDADE', how='left')
-    TAB_MUN_IQE = TAB_MUN_IQE.drop(columns='CIDADE')
-
-    contagem_conf_IQE = TAB_REALIZADAS_ACEITO_CONF_VI_IQE.groupby('CIDADE').size().reset_index(name='ANALISES CONFORMES')
-    TAB_MUN_IQE = TAB_MUN_IQE.merge(contagem_conf_IQE, left_on='MUNICÍPIO', right_on='CIDADE', how='left')
-    TAB_MUN_IQE = TAB_MUN_IQE.drop(columns='CIDADE')
-
-    contagem_naoconf_IQE = TAB_REALIZADAS_ACEITO_NAOCONF_VI_IQE.groupby('CIDADE').size().reset_index(name='ANALISES NÃO CONFORMES')
-    TAB_MUN_IQE = TAB_MUN_IQE.merge(contagem_naoconf_IQE, left_on='MUNICÍPIO', right_on='CIDADE', how='left')
-    TAB_MUN_IQE = TAB_MUN_IQE.drop(columns='CIDADE')
-    TAB_MUN_IQE['ANALISES NÃO CONFORMES'] = TAB_MUN_IQE['ANALISES NÃO CONFORMES'].fillna(0).astype('Int64')
-
-    contagem_conf_exp_IQE = TAB_REALIZADAS_ACEITO_CONF_EXP_VI_IQE.groupby('CIDADE').size().reset_index(name='EXPURGOS CONFORMES')
-    TAB_MUN_IQE = TAB_MUN_IQE.merge(contagem_conf_exp_IQE, left_on='MUNICÍPIO', right_on='CIDADE', how='left')
-    TAB_MUN_IQE = TAB_MUN_IQE.drop(columns='CIDADE')
-    TAB_MUN_IQE['EXPURGOS CONFORMES'] = TAB_MUN_IQE['EXPURGOS CONFORMES'].fillna(0).astype('Int64')
-
-    contagem_naoconf_exp_IQE = TAB_REALIZADAS_ACEITO_NAOCONF_EXP_VI_IQE.groupby('CIDADE').size().reset_index(name='EXPURGOS NAO CONFORMES')
-    TAB_MUN_IQE = TAB_MUN_IQE.merge(contagem_naoconf_exp_IQE, left_on='MUNICÍPIO', right_on='CIDADE', how='left')
-    TAB_MUN_IQE = TAB_MUN_IQE.drop(columns='CIDADE')
-    TAB_MUN_IQE['EXPURGOS NAO CONFORMES'] = TAB_MUN_IQE['EXPURGOS NAO CONFORMES'].fillna(0).astype('Int64')
-
-    TAB_MUN_IQE['EXPURGOS TOTAIS'] = TAB_MUN_IQE['EXPURGOS NAO CONFORMES'] + TAB_MUN_IQE['EXPURGOS CONFORMES']
-
-    TAB_MUN_IQE["NAM REALIZ"] = (np.maximum(TAB_MUN_IQE['PLANO DE AMOSTRAGEM AJUSTADO - ARSAL'].fillna(0), TAB_MUN_IQE['ANALISES REALIZADAS'].fillna(0)) - TAB_MUN_IQE['EXPURGOS TOTAIS'].fillna(0)).astype('Int64')
-
-    TAB_MUN_IQE = TAB_MUN_IQE.fillna(0)
-
-    TAB_MUN_IQE["NAM CONF"] = (TAB_MUN_IQE['ANALISES CONFORMES'] - TAB_MUN_IQE['EXPURGOS CONFORMES'] + TAB_MUN_IQE['NÃO CONF VI → CONF ARSAL'] - TAB_MUN_IQE['CONF VI → NÃO CONF ARSAL']).astype('Int64')
-
-    TAB_MUN_IQE["IQE (%)"] = (((TAB_MUN_IQE["NAM CONF"]) / (TAB_MUN_IQE["NAM REALIZ"])) * 100).round(1)
-
-    TAB_MUN_FINAL_IQE = TAB_MUN_IQE[[
-      "MUNICÍPIO", "PLANO DE AMOSTRAGEM", "DESCONSIDERAÇÕES DO PLANO", "RECONSIDERAÇÕES DO PLANO",
-      "PLANO DE AMOSTRAGEM AJUSTADO - ARSAL",
-      "ANALISES REALIZADAS", "EXPURGOS TOTAIS", "NAM REALIZ",
-      "ANALISES CONFORMES", "EXPURGOS CONFORMES", "CONF VI → NÃO CONF ARSAL", "NÃO CONF VI → CONF ARSAL", "NAM CONF", "IQE (%)"
-    ]]
-    TAB_MUN_FINAL_IQE.loc['Total'] = TAB_MUN_FINAL_IQE.sum()
-    TAB_MUN_FINAL_IQE["MUNICÍPIO"].iat[-1] = ' '
-    TAB_MUN_FINAL_IQE["IQE (%)"].iat[-1] = (((TAB_MUN_FINAL_IQE["NAM CONF"].iat[-1]) / (TAB_MUN_FINAL_IQE["NAM REALIZ"].iat[-1])) * 100).round(1)
-
-    desc_plano_IQE = int(TAB_MUN_FINAL_IQE["DESCONSIDERAÇÕES DO PLANO"].iloc[-1])
-
-    recon_plano_IQE = int(TAB_MUN_FINAL_IQE["RECONSIDERAÇÕES DO PLANO"].iloc[-1])
-
-    TAB_MUN_NCONF_IQE = TAB_MUN_IQE[["MUNICÍPIO", "ANALISES REALIZADAS", "ANALISES CONFORMES", "EXPURGOS CONFORMES", "CONF VI → NÃO CONF ARSAL", "NÃO CONF VI → CONF ARSAL", "NAM CONF"]]
-    TAB_MUN_NCONF_VI_IQE = TAB_MUN_IQE[["MUNICÍPIO", "ANALISES REALIZADAS", "ANALISES CONFORMES"]]
-
-    def add_total(df):
-      total = df.select_dtypes(include='number').sum()
-      total['MUNICÍPIO'] = 'TOTAL'
-      return pd.concat([df, total.to_frame().T], ignore_index=True)
-
-    TAB_MUN_NCONF_IQE = add_total(TAB_MUN_NCONF_IQE)
-    TAB_MUN_NCONF_VI_IQE = add_total(TAB_MUN_NCONF_VI_IQE)
-
-    TAB_MUN_RESUMIDA_IQE = TAB_MUN_FINAL_IQE[[
-      "MUNICÍPIO", "PLANO DE AMOSTRAGEM", "DESCONSIDERAÇÕES DO PLANO", "RECONSIDERAÇÕES DO PLANO",
-      "PLANO DE AMOSTRAGEM AJUSTADO - ARSAL",
-      "ANALISES REALIZADAS", "EXPURGOS TOTAIS", "NAM REALIZ"
-    ]]
-    TAB_MUN_RESUMIDA_IQE = TAB_MUN_RESUMIDA_IQE.rename(columns={"PLANO DE AMOSTRAGEM": "PLANO DE AMOSTRAGEM AJUSTADO"})
-    TAB_MUN_RESUMIDA_IQE["PLANO DE AMOSTRAGEM AJUSTADO"] = TAB_MUN_RESUMIDA_IQE["PLANO DE AMOSTRAGEM AJUSTADO"].astype('Int64')
-    TAB_MUN_RESUMIDA_IQE.loc[TAB_MUN_RESUMIDA_IQE.index[-1], "MUNICÍPIO"] = "TOTAL"
-    TAB_MUN_RESUMIDA_IQE["ANALISES REALIZADAS"] = TAB_MUN_RESUMIDA_IQE["ANALISES REALIZADAS"].round(0)
-
-    TAB_MUN_RESUMIDA_VI_IQE = TAB_MUN_RESUMIDA_IQE[[
-      "MUNICÍPIO", "PLANO DE AMOSTRAGEM AJUSTADO", "ANALISES REALIZADAS"
-    ]]
-
+  
     TAB_MUN_RESUMIDA_VI_IQE = TAB_MUN_RESUMIDA_VI_IQE.fillna(0)
 
     TAB_MUN_RESUMIDA_VI_IQE["NAM REALIZ (VI)"] = (np.maximum(
@@ -8313,74 +6001,7 @@ def rel_iqa_iqe():
 
     contagem_naoconf = TAB_REALIZADAS_ACEITO_NAOCONF_VI.groupby('ANÁLISE').size().reset_index(name='ANALISES NÃO CONFORMES')
     TAB_TIPO = TAB_TIPO.merge(contagem_naoconf, on='ANÁLISE', how='left')
-    TAB_TIPO['ANALISES NÃO CONFORMES'] = TAB_TIPO['ANALISES NÃO CONFORMES'].fillna(0).astype('Int64')
-
-    contagem_conf_exp = TAB_REALIZADAS_ACEITO_CONF_EXP_VI.groupby('ANÁLISE').size().reset_index(name='EXPURGOS CONFORMES')
-    TAB_TIPO = TAB_TIPO.merge(contagem_conf_exp, on='ANÁLISE', how='left')
-    TAB_TIPO['EXPURGOS CONFORMES'] = TAB_TIPO['EXPURGOS CONFORMES'].fillna(0).astype('Int64')
-
-    contagem_naoconf_exp = TAB_REALIZADAS_ACEITO_NAOCONF_EXP_VI.groupby('ANÁLISE').size().reset_index(name='EXPURGOS NAO CONFORMES')
-    TAB_TIPO = TAB_TIPO.merge(contagem_naoconf_exp, on='ANÁLISE', how='left')
-    TAB_TIPO['EXPURGOS NAO CONFORMES'] = TAB_TIPO['EXPURGOS NAO CONFORMES'].fillna(0).astype('Int64')
-
-    TAB_TIPO['EXPURGOS TOTAIS'] = TAB_TIPO['EXPURGOS NAO CONFORMES'] + TAB_TIPO['EXPURGOS CONFORMES']
-
-    TAB_TIPO["NAM REALIZ"] = (np.maximum(TAB_TIPO['PLANO DE AMOSTRAGEM AJUSTADO - ARSAL'], TAB_TIPO['ANALISES REALIZADAS']) - TAB_TIPO['EXPURGOS TOTAIS']).astype('Int64')
-
-    TAB_TIPO = TAB_TIPO.fillna(0)
-
-    TAB_TIPO["NAM CONF"] = (TAB_TIPO['ANALISES CONFORMES'] - TAB_TIPO['EXPURGOS CONFORMES'] + TAB_TIPO['CONVERSÃO: NÃO CONFORME → CONFORME'] - TAB_TIPO['CONVERSÃO: CONFORME → NÃO CONFORME']).astype('Int64')
-
-    TAB_TIPO["IQA (%)"] = (((TAB_TIPO["NAM CONF"]) / (TAB_TIPO["NAM REALIZ"])) * 100).round(1)
-
-    TAB_TIPO_FINAL = TAB_TIPO[[
-      "ANÁLISE", "PLANO DE AMOSTRAGEM", "DESCONSIDERAÇÕES DO PLANO", "RECONSIDERAÇÕES DO PLANO",
-      "PLANO DE AMOSTRAGEM AJUSTADO - ARSAL",
-      "ANALISES REALIZADAS", "ANALISES CONFORMES", "EXPURGOS CONFORMES",
-      "CONVERSÃO: CONFORME → NÃO CONFORME", "CONVERSÃO: NÃO CONFORME → CONFORME", "NAM CONF"
-    ]]
-    TAB_TIPO_FINAL.loc['Total'] = TAB_TIPO_FINAL.sum()
-    TAB_TIPO_FINAL["ANÁLISE"].iat[-1] = ' '
-    TAB_TIPO_FINAL.loc[TAB_TIPO_FINAL.index[-1], "ANÁLISE"] = "TOTAL"
-
-    TAB_TIPO_FINAL.rename(columns={"PLANO DE AMOSTRAGEM": "PLANO DE AMOSTRAGEM AJUSTADO"})
-
-    total_conf_vi_naoconf_arsal = int(TAB_TIPO_FINAL["CONVERSÃO: CONFORME → NÃO CONFORME"].iloc[-1])
-    total_naoconf_vi_conf_arsal = int(TAB_TIPO_FINAL["CONVERSÃO: NÃO CONFORME → CONFORME"].iloc[-1])
-
-    TAB_TIPO_FINAL_RESUMIDA = TAB_TIPO_FINAL[["ANÁLISE", "ANALISES REALIZADAS", "ANALISES CONFORMES", "EXPURGOS CONFORMES", "CONVERSÃO: CONFORME → NÃO CONFORME", "CONVERSÃO: NÃO CONFORME → CONFORME", "NAM CONF"]]
-
-    TAB_REALIZADAS_ACEITO_CONF_VI = TAB_REALIZADAS_ACEITO[TAB_REALIZADAS["CONFORMIDADE - VI"] == "Conforme"]
-    TAB_REALIZADAS_ACEITO_NAOCONF_VI = TAB_REALIZADAS_ACEITO[(TAB_REALIZADAS["CONFORMIDADE - VI"] != "Conforme") & (TAB_REALIZADAS["CONFORMIDADE - VI"].notna())]
-    TAB_REALIZADAS_ACEITO_CONF_EXP_VI = TAB_REALIZADAS_ACEITO_CONF_VI[TAB_REALIZADAS["EXPURGOS - ARSAL"] == "EXPURGAR"]
-    TAB_REALIZADAS_ACEITO_NAOCONF_EXP_VI = TAB_REALIZADAS_ACEITO_NAOCONF_VI[TAB_REALIZADAS["EXPURGOS - ARSAL"] == "EXPURGAR"]
-
-    contagem_tot_VI = TAB_REALIZADAS_ACEITO.groupby('ANÁLISE').size().reset_index(name='ANALISES REALIZADAS')
-    TAB_TIPO_VI = TAB_TIPO_VI.merge(contagem_tot_VI, on='ANÁLISE', how='left')
-    TAB_TIPO_VI = TAB_TIPO_VI.fillna(0)
-    TAB_TIPO_VI['ANALISES REALIZADAS'] = TAB_TIPO_VI['ANALISES REALIZADAS'].astype('Int64')
-
-    contagem_conf_VI = TAB_REALIZADAS_ACEITO_CONF_VI.groupby('ANÁLISE').size().reset_index(name='ANALISES CONFORMES')
-    TAB_TIPO_VI = TAB_TIPO_VI.merge(contagem_conf_VI, on='ANÁLISE', how='left')
-
-    contagem_naoconf_VI = TAB_REALIZADAS_ACEITO_NAOCONF_VI.groupby('ANÁLISE').size().reset_index(name='ANALISES NÃO CONFORMES')
-    TAB_TIPO_VI = TAB_TIPO_VI.merge(contagem_naoconf_VI, on='ANÁLISE', how='left')
-    TAB_TIPO_VI['ANALISES NÃO CONFORMES'] = TAB_TIPO_VI['ANALISES NÃO CONFORMES'].fillna(0).astype('Int64')
-
-    contagem_conf_exp_VI = TAB_REALIZADAS_ACEITO_CONF_EXP_VI.groupby('ANÁLISE').size().reset_index(name='EXPURGOS CONFORMES')
-    TAB_TIPO_VI = TAB_TIPO_VI.merge(contagem_conf_exp_VI, on='ANÁLISE', how='left')
-    TAB_TIPO_VI['EXPURGOS CONFORMES'] = TAB_TIPO_VI['EXPURGOS CONFORMES'].fillna(0).astype('Int64')
-
-    contagem_naoconf_exp_VI = TAB_REALIZADAS_ACEITO_NAOCONF_EXP_VI.groupby('ANÁLISE').size().reset_index(name='EXPURGOS NAO CONFORMES')
-    TAB_TIPO_VI = TAB_TIPO_VI.merge(contagem_naoconf_exp_VI, on='ANÁLISE', how='left')
-    TAB_TIPO_VI['EXPURGOS NAO CONFORMES'] = TAB_TIPO_VI['EXPURGOS NAO CONFORMES'].fillna(0).astype('Int64')
-
-    TAB_TIPO_VI['EXPURGOS TOTAIS'] = TAB_TIPO_VI['EXPURGOS NAO CONFORMES'] + TAB_TIPO_VI['EXPURGOS CONFORMES']
-
-    TAB_TIPO_VI["NAM REALIZ"] = (np.maximum(TAB_TIPO_VI['PLANO DE AMOSTRAGEM AJUSTADO - ARSAL'], TAB_TIPO_VI['ANALISES REALIZADAS']) - TAB_TIPO_VI['EXPURGOS TOTAIS']).astype('Int64')
-
-    TAB_TIPO_VI = TAB_TIPO_VI.fillna(0)
-    TAB_TIPO_VI["NAM CONF"] = (TAB_TIPO_VI['ANALISES CONFORMES'] - TAB_TIPO_VI['EXPURGOS CONFORMES']).astype('Int64')
+ 
 
     TAB_TIPO_VI["IQA (%)"] = (((TAB_TIPO_VI["NAM CONF"]) / (TAB_TIPO_VI["NAM REALIZ"])) * 100).round(1)
 
@@ -10037,99 +7658,7 @@ def rel_iqa_iqe():
 
     # AMOSTRAS_REALIZADAS_IQE = pd.read_excel ('ATT_SQL.xlsx', sheet_name='IQE_DETALHADO')
 
-    AMOSTRAS_REALIZADAS_IQE = AMOSTRAS_REALIZADAS_IQE.rename(columns={
-    'id_amostra': 'ID_AMOSTRA',
-    'ETE': 'CONTA',
-    'analise': 'ANÁLISE',
-    'cidade': 'CIDADE',
-    'aceito?': 'ACEITO?',
-    'conformidade_vi': 'CONFORMIDADE - VI',
-    'resultado': 'CONFORMIDADE - ARSAL',
-    'expurgos': 'EXPURGOS - ARSAL',
-    'id_pond': 'ID_POND'
-    })
-
-    PONDERACOES_IQE = pd.read_excel('ATT_SQL.xlsx', sheet_name='IQE_PONDERACOES')
-
-    PLAN_MUN_TIPO = PLAN_MUN_TIPO.fillna(0)
-    AMOSTRAS_REALIZADAS = AMOSTRAS_REALIZADAS.fillna(0)
-    PONDERACOES = PONDERACOES.fillna(0)
-
-    PLAN_MUN_TIPO_IQE = PLAN_MUN_TIPO_IQE.fillna(0)
-    AMOSTRAS_REALIZADAS_IQE = AMOSTRAS_REALIZADAS_IQE.fillna(0)
-    PONDERACOES_IQE = PONDERACOES_IQE.fillna(0)
-
-    # IUA - IUE
-
-    if mes_ing == "August":
-
-      iua_iue_economias = pd.read_excel("ATT_SQL.xlsx", sheet_name="IUA_IUE_ECONOMIAS")
-      iua_iue_evte = pd.read_excel("ATT_SQL.xlsx", sheet_name="IUA_IUE_EVTE")
-      iua_iue_pond = pd.read_excel("ATT_SQL.xlsx", sheet_name="IUA_IUE_PONDERACOES")
-    
-      iua_iue_economias["Municipio"] = (
-        iua_iue_economias["municipio_code"]
-        .map(mapa_municipio_padrao)
-        .fillna(iua_iue_economias["Municipio"])
-      )
-    
-      iua_iue_evte["Municipio"] = (
-        iua_iue_evte["municipio_code"]
-        .map(mapa_municipio_padrao)
-        .fillna(iua_iue_evte["Municipio"])
-      )
-
-    TAB_MUN, TAB_TIPO, TAB_REALIZADAS, TAB_POND, BASE_MUN_TIPO_completo = base(PLAN_MUN_TIPO, AMOSTRAS_REALIZADAS, PONDERACOES, MES_ANO)
-
-    TAB_MUN_IQE, TAB_TIPO_IQE, TAB_REALIZADAS_IQE, TAB_POND_IQE, BASE_MUN_TIPO_IQE_completo = base_IQE(PLAN_MUN_TIPO_IQE, AMOSTRAS_REALIZADAS_IQE, PONDERACOES_IQE, TRIM_ANO)
-
-    QUADRO_IUA_IUE_POND = "x"
-    TAB_MUN_IUA_IUE_ARSAL = "x"
-    TAB_MUN_IUA_IUE_VI = "x"
-    TAB_EPOT_VI = "x"
-    TAB_EPOT_ARSAL = "x"
-    TAB_ETOT_VI = "x"
-    TAB_ETOT_ARSAL = "x"
-
-    if mes_ing == "August":
-    
-        TAB_MUN_IUA_IUE_ARSAL, TAB_MUN_IUA_IUE_VI = base_IUA_IUE(iua_iue_economias, iua_iue_evte)
-
-        col_pot = ['Municipio', 'E potencial agua', 'E potencial esgoto']
-        col_tot = ['Municipio', 'E total agua', 'E total esgoto']
-
-      
-        TAB_EPOT_VI = TAB_MUN_IUA_IUE_VI[col_pot].copy()
-        total = pd.DataFrame({
-            'Municipio': ['TOTAL'],
-            'E potencial agua': [TAB_EPOT_VI['E potencial agua'].sum()],
-            'E potencial esgoto': [TAB_EPOT_VI['E potencial esgoto'].sum()]
-        })
-        TAB_EPOT_VI = pd.concat([TAB_EPOT_VI, total], ignore_index=True)
-        TAB_EPOT_VI['E potencial esgoto'] = TAB_EPOT_VI['E potencial esgoto'].astype('Int64')
-
-      
-        TAB_EPOT_ARSAL = TAB_MUN_IUA_IUE_ARSAL[col_pot].copy()
-        total = pd.DataFrame({
-            'Municipio': ['TOTAL'],
-            'E potencial agua': [TAB_EPOT_ARSAL['E potencial agua'].sum()],
-            'E potencial esgoto': [TAB_EPOT_ARSAL['E potencial esgoto'].sum()]
-        })
-        TAB_EPOT_ARSAL = pd.concat([TAB_EPOT_ARSAL, total], ignore_index=True)
-        TAB_EPOT_ARSAL['E potencial esgoto'] = TAB_EPOT_ARSAL['E potencial esgoto'].astype('Int64')
-
-      
-        TAB_ETOT_VI = TAB_MUN_IUA_IUE_VI[col_tot].copy()
-        total = pd.DataFrame({
-            'Municipio': ['TOTAL'],
-            'E total agua': [TAB_ETOT_VI['E total agua'].sum()],
-            'E total esgoto': [TAB_ETOT_VI['E total esgoto'].sum()]
-        })
-        TAB_ETOT_VI = pd.concat([TAB_ETOT_VI, total], ignore_index=True)
-
-      
-        TAB_ETOT_ARSAL = TAB_MUN_IUA_IUE_ARSAL[col_tot].copy()
-        total = pd.DataFrame({
+    A
             'Municipio': ['TOTAL'],
             'E total agua': [TAB_ETOT_ARSAL['E total agua'].sum()],
             'E total esgoto': [TAB_ETOT_ARSAL['E total esgoto'].sum()]
@@ -10222,72 +7751,7 @@ def MAIN ():
 
     print (realizados)
     print (parametros)
-    print (mun)
-    print (plano_final)
-    print (iqa_final)
-
-    alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, parametros, mun, plano_final, iqa_final, iqe_detalhado, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, trimestre, ano_contratual, iua_iue_analise_arsal, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta, ite_mun_final, ite_final)
-    backup_bd (prestadora_sigla)
-    graf_iqa_iqe (prestadora_sigla, mes, ano_contratual) # TEMPORAIS
-    nc_nr (prestadora_sigla, mes, ano_contratual) # TEMPORAIS
-    nome_arq = rel_iqa_iqe()
-
-    return nome_arq, df_conferido, df_conferido_iqe
-
-
-  else:
-
-    iqe_prest = 0
-    iqe_vi = 0
-    iqe_meta = 0
-    iqe_detalhado = 0
-    plano_iqe_completo = 0
-    plano_iqe_totais_municipio = 0
-    plano_iqe_totais_parametros = 0
-    realizados_iqe = 0
-    parametros_iqe = 0
-    mun_iqe = 0
-    plano_final_iqe = 0
-    iqe_final = 0
-    iua_iue_analise_arsal = 0
-    iua_prest = 0
-    iua_vi = 0
-    iua_meta = 0
-    iue_prest = 0
-    iue_vi = 0
-    iue_meta = 0
-    ite_mun_final = 0
-    ite_final = 0
-
-    realizados, parametros, mun, plano_final, iqa_final = criar_tabelas (prestadora_sigla, ano, ano_contratual, mes, iqa_prest, iqa_vi, iqa_meta, trimestre, iqa_detalhado, plano_dados_tratados, plano_totais_municipio, plano_totais_parametros, iqe_prest, iqe_vi, iqe_meta, iqe_detalhado, plano_iqe_completo, plano_iqe_totais_municipio, plano_iqe_totais_parametros, iqe_detalhado2, iua_iue_economias, iua_iue_evte, iua_meta, iue_meta, ite_prest, ite_vi, ite_meta, ite_mun)
-    alimentar_bd (prestadora_sigla, ano, mes, iqa_detalhado, realizados, parametros, mun, plano_final, iqa_final, iqe_detalhado, realizados_iqe, parametros_iqe, mun_iqe, plano_final_iqe, iqe_final, trimestre, ano_contratual, iua_iue_analise_arsal, iua_prest, iua_vi, iua_meta, iue_prest, iue_vi, iue_meta, ite_mun_final, ite_final)
-    backup_bd (prestadora_sigla)
-    graf_iqa_iqe (prestadora_sigla, mes, ano_contratual) # TEMPORAIS
-    nc_nr (prestadora_sigla, mes, ano_contratual) # TEMPORAIS
-    nome_arq = rel_iqa()
-
-    return nome_arq, df_conferido, df_conferido_iqe
-
-
-#############################################################################################################################################################################################################################
-
-# INTERFACE
-
-
-def df_para_excel(df: pd.DataFrame) -> bytes:
-    buffer = BytesIO()
-    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        df.to_excel(writer, index=False, sheet_name="Conferido")
-    return buffer.getvalue()
-
-
-st.set_page_config(
-    page_title="ELABORAÇÃO DE RELATÓRIOS + ATUALIZAÇÃO DO BANCO DE DADOS - INDICADORES CONTRATUAIS",
-    page_icon="💧",
-    layout="wide"
-)
-
-st.markdown("""
+    
 <style>
 
 /* Remove elementos padrão do Streamlit */
@@ -10341,77 +7805,6 @@ header {
     flex-grow: 1;
 }
 
-.header-content h1 {
-    color: #17365D;
-    margin: 0;
-    font-size: 32px;
-    font-weight: 700;
-}
-
-.header-content p {
-    color: #555;
-    margin: 8px 0 0 0;
-    font-size: 14px;
-}
-
-/* Container principal com fundo azul claro */
-
-.main-content {
-    background-color: #E8F4F8;
-    padding: 30px;
-    margin-top: 0;
-}
-
-#/* Título */
-
-# h1 {
-#     color: #17365D;
-# }
-
-# h3 {
-#     color: #17365D;
-# }
-
-/* Título do cabeçalho */
-
-.header-title {
-    color: #000000 !important;
-    margin: 0;
-    font-size: 42px;
-    font-weight: 700;
-}
-
-/* Texto abaixo do título */
-
-.header-subtitle {
-    color: #000000 !important;
-    margin-top: 12px;
-    font-size: 20px;
-}
-
-/* Botões */
-
-.stButton button {
-    background-color: #17365D;
-    color: white;
-    border-radius: 10px;
-    height: 45px;
-    padding: 0 20px;
-    font-size: 16px;
-    font-weight: bold;
-    border: none;
-    cursor: pointer;
-    transition: background-color 0.3s;
-}
-
-.stButton button:hover {
-    background-color: #0F243E;
-}
-
-/* Caixa de conteúdo */
-
-.card {
-    background-color: white;
     padding: 25px;
     border-radius: 15px;
     box-shadow: 0px 3px 12px rgba(0,0,0,0.12);
@@ -10465,82 +7858,7 @@ header {
 }
 
 .footer-address {
-    font-size: 13px;
-    color: #BDD9E8;
-}
-
-</style>
-
-""", unsafe_allow_html=True)
-
-CAMINHO_IMAGEM = os.path.join(
-    os.path.dirname(__file__),
-    "arsal_cover.png"
-)
-
-header_style = """
-<div style="
-    background-color: white;
-    padding: 20px 40px;
-    display: flex;
-    align-items: center;
-    gap: 30px;
-    box-shadow: 0px 2px 8px rgba(0,0,0,0.1);
-    margin: -16px -16px 20px -16px;
-    border-radius: 0;
-">
-    <div style="flex-shrink: 0;">
-"""
-
-if os.path.exists(CAMINHO_IMAGEM):
-    header_style += f'<img src="file://{CAMINHO_IMAGEM}" width="140" style="object-fit: contain; height: auto;">'
-else:
-    header_style += '<div style="width: 140px; height: 120px; background-color: #ccc; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #666; font-size: 12px;">Logo</div>'
-
-st.markdown("""
-<style>
-.header-box{
-    background:white;
-    padding:20px 30px;
-    border-radius:12px;
-    box-shadow:0 2px 8px rgba(0,0,0,.12);
-    margin-bottom:25px;
-}
-</style>
-""", unsafe_allow_html=True)
-
-col_logo, col_texto = st.columns([0.8, 2.2], gap="small", vertical_alignment="center")
-
-with col_logo:
-    st.image(CAMINHO_IMAGEM, width=320)
-
-with col_texto:
-    st.markdown("""
-    <h1 class="header-title">
-    ELABORAÇÃO DE RELATÓRIOS + ATUALIZAÇÃO DO BANCO DE DADOS - INDICADORES CONTRATUAIS
-    </h1>
-
-    <p class="header-subtitle">
-    Sistema para elaboração de relatórios de acompanhamento de indicadores contratuais (IQA/IQE/IUA/IUE) e atualização do banco de dados.
-    </p>
-    """, unsafe_allow_html=True)
-
-st.markdown('<div class="main-content">', unsafe_allow_html=True)
-
-st.markdown(
-"""
-<div class="card">
-
-<h3>
-📂 Upload da planilha de dados
-<a href="https://raw.githubusercontent.com/indger-26/IND_SAN/main/ATT_SQL.xlsx" target="_blank">(TEMPLATE)</a>
-</h3>
-
-<p>
-Selecione a planilha mensal para atualização do banco de dados e elaboração de relatório.
-</p>
-
-</div>
+    font-siz
 
 """,
 unsafe_allow_html=True
@@ -10603,74 +7921,6 @@ if arquivo is not None:
 
                 if os.path.exists(caminho):
 
-                    try:
-
-                        with st.spinner("Processando dados e atualizando banco..."):
-                            nome_arq, df_conferido, df_conferido_iqe = MAIN()
-
-                        # Lê o arquivo final em bytes
-                        arquivo_final = None
-                        if os.path.exists(nome_arq):
-                            with open(nome_arq, "rb") as file:
-                                arquivo_final = file.read()
-
-                        # Guarda tudo no session_state
-                        st.session_state.resultado = {
-                            "nome_arq": nome_arq,
-                            "arquivo_final": arquivo_final,
-                            "xlsx_iqa": df_para_excel(df_conferido)
-                                if isinstance(df_conferido, pd.DataFrame) and not df_conferido.empty else None,
-                            "xlsx_iqe": df_para_excel(df_conferido_iqe)
-                                if isinstance(df_conferido_iqe, pd.DataFrame) and not df_conferido_iqe.empty else None,
-                        }
-
-                        st.session_state.confirmar_envio = False
-
-                    except Exception as e:
-
-                        st.error("Erro durante atualização:")
-                        st.exception(e)
-
-                else:
-
-                    st.error("Arquivo ATT_SQL.xlsx não foi encontrado.")
-
-        with col2:
-
-            if st.button("❌ Cancelar"):
-
-                st.session_state.confirmar_envio = False
-                st.session_state.pop("resultado", None)
-
-                st.info(
-                    "Envio cancelado."
-                )
-
-
-if "resultado" in st.session_state:
-    res = st.session_state.resultado
-
-    st.success("Arquivo processado com sucesso!")
-    st.divider()
-
-    if res["arquivo_final"] is not None:
-        st.download_button(
-            label="📥 Baixar Arquivo",
-            data=res["arquivo_final"],
-            file_name=res["nome_arq"],
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True,
-            key="download_arquivo"
-        )
-
-    if res["xlsx_iqa"] is not None:
-        st.download_button(
-            label="📥 Baixar Planilha Conferida - IQA",
-            data=res["xlsx_iqa"],
-            file_name="AMOSTRAS_REALIZADAS_conferido_iqa.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True,
-            key="download_conferido"
         )
 
     if res["xlsx_iqe"] is not None:
