@@ -2608,6 +2608,8 @@ def graf_iqa_iqe (prestadora_sigla, mes, ano_contratual):
   nome_tabela_iua_iue = "IUA_IUE_" + prestadora_sigla
   col_prest = 'iqa_' + prestadora_sigla.lower()
   col_prest_iqe = 'iqe_' + prestadora_sigla.lower()
+  col_prest_upper_iqa = 'IQA - ' + prestadora_sigla.upper()
+  col_prest_upper_iqe = 'IQE - ' + prestadora_sigla.upper()
 
   # IQA
 
@@ -2801,7 +2803,7 @@ def graf_iqa_iqe (prestadora_sigla, mes, ano_contratual):
         x,
         col_prest,
         width,
-        label='IQA - ADS',
+        label=col_prest_upper_iqa,
         color=cor_ads,
         edgecolor='white',
         linewidth=0.8
@@ -3018,7 +3020,7 @@ def graf_iqa_iqe (prestadora_sigla, mes, ano_contratual):
           x - width,
           col_prest_iqe,
           width,
-          label='IQE - ADS',
+          label=col_prest_upper_iqe,
           color='#9A9D17',
           edgecolor='white',
           linewidth=0.8
@@ -5746,7 +5748,7 @@ def rel_iqa():
               f'{int(bar.get_width())}', va='center', fontsize=13)
 
     ax7.grid(axis='x', linestyle='--', alpha=0.1)
-    ax7.legend(fontsize=13)
+    ax7.legend(fontsize=13, loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=1)
 
     plt.savefig("grafico_conf_realiz_tipo.png", dpi=300, bbox_inches="tight")
 
@@ -9186,7 +9188,7 @@ def rel_iqa_iqe():
               f'{int(bar.get_width())}', va='center', fontsize=13)
 
     ax7.grid(axis='x', linestyle='--', alpha=0.1)
-    ax7.legend(fontsize=13)
+    ax7.legend(fontsize=13, loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=1)
 
     plt.savefig("grafico_conf_realiz_tipo.png", dpi=300, bbox_inches="tight")
 
