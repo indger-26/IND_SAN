@@ -9641,16 +9641,27 @@ def rel_iqa_iqe():
         return s.strip()
   
     def _eh_agua_bruta(serie):
-        """
-        True para 'Captação Superficial' / 'Captação Subterrânea' e variações:
-        maiúsculas/minúsculas, sem acento, espaços extras, hífen/underscore,
-        'Captacao Superficial', 'CAPTAÇÃO SUBTERRANEA', 'Superficial (Captação)' etc.
-        """
-        t = serie.map(_norm_txt)
-        return (
-            t.str.contains(r"\bcapt\w*.*\b(superf\w*|subter\w*)", regex=True, na=False)
-            | t.str.contains(r"\b(superf\w*|subter\w*).*\bcapt\w*", regex=True, na=False)
-        )
+      """
+      True para 'Captação Superficial' / 'Captação Subterrânea' e variações:
+      maiúsculas/minúsculas, sem acento, espaços extras, hífen/underscore,
+      'Captacao Superficial', 'CAPTAÇÃO SUBTERRANEA', 'Superficial (Captação)' etc.
+  
+      Também reconhece EEAB (Estação Elevatória de Água Bruta) e variações:
+      'EEAB', 'E.E.A.B.', 'EEAB-01', 'EEAB_Centro', 'EE AB', 'EEAB 02',
+      'Elevatória de Água Bruta', 'Estacao Elevatoria de Agua Bruta' etc.
+      """
+      t = serie.map(_norm_txt)
+      return (
+          # Captação + Superficial/Subterrânea (qualquer ordem)
+          t.str.contains(r"\bcapt\w*.*\b(superf\w*|subter\w*)", regex=True, na=False)
+          | t.str.contains(r"\b(superf\w*|subter\w*).*\bcapt\w*", regex=True, na=False)
+          # EEAB: sigla, com ou sem pontos/espaços/hífens entre as letras
+          | t.str.contains(r"\be[\s\.\-_]*e[\s\.\-_]*a[\s\.\-_]*b\b", regex=True, na=False)
+          # EEAB: sigla colada a número/sufixo (EEAB01, EEAB_Centro, EEAB-02)
+          | t.str.contains(r"\beeab", regex=True, na=False)
+          # Por extenso: (estação) elevatória de água bruta
+          | t.str.contains(r"\belevat\w*\s*(de\s*)?agua\s*bruta", regex=True, na=False)
+      )
   
     def _achar_coluna(df_, nome_alvo="tipoamostra"):
         """Acha a coluna mesmo com variações: 'tipo_amostra', 'tipo _amostra', 'Tipo Amostra'..."""
