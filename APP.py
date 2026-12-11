@@ -48,16 +48,46 @@ supabase: Client = create_client(url, key)
 
 def ler_ajustar_arquivo ():
 
+  def remover_espacos(df, coluna):
+    """Remove espaços no início e no fim dos valores de uma coluna."""
+    df[coluna] = df[coluna].str.strip()
+    return df
+  
   infos_gerais = pd.read_excel("ATT_SQL.xlsx", sheet_name="GERAIS")
   iqa_detalhado = pd.read_excel("ATT_SQL.xlsx", sheet_name="IQA_DETALHADO")
   plano = pd.read_excel("ATT_SQL.xlsx", sheet_name="IQA_PLANO")
 
+  iqa_detalhado =remover_espacos(iqa_detalhado, "parecer")
+  iqa_detalhado =remover_espacos(iqa_detalhado, "tipo_amostra")
+  iqa_detalhado =remover_espacos(iqa_detalhado, "conformidade_vi")
+  iqa_detalhado =remover_espacos(iqa_detalhado, "resultado")
+  iqa_detalhado =remover_espacos(iqa_detalhado, "expurgos")
+  iqa_detalhado =remover_espacos(iqa_detalhado, "analise")
+  iqa_detalhado =remover_espacos(iqa_detalhado, "analise_code")
+  iqa_detalhado =remover_espacos(iqa_detalhado, "saa")
+  iqa_detalhado =remover_espacos(iqa_detalhado, "saa_code")
+  iqa_detalhado =remover_espacos(iqa_detalhado, "municipio")
+  iqa_detalhado =remover_espacos(iqa_detalhado, "municipio_code")
+  
   iqa_detalhado = iqa_detalhado[iqa_detalhado["parecer"] == "Validado"]
+  iqa_detalhado["expurgos"] = iqa_detalhado["expurgos"].str.upper()
 
   iqe_detalhado = pd.read_excel("ATT_SQL.xlsx", sheet_name="IQE_DETALHADO")
   plano_iqe = pd.read_excel("ATT_SQL.xlsx", sheet_name="IQE_PLANO")
 
+  iqe_detalhado =remover_espacos(iqe_detalhado, "aceito?")
+  iqe_detalhado =remover_espacos(iqe_detalhado, "conformidade_vi")
+  iqe_detalhado =remover_espacos(iqe_detalhado, "resultado")
+  iqe_detalhado =remover_espacos(iqe_detalhado, "expurgos")
+  iqe_detalhado =remover_espacos(iqe_detalhado, "analise")
+  iqe_detalhado =remover_espacos(iqe_detalhado, "analise_code")
+  iqe_detalhado =remover_espacos(iqe_detalhado, "ETE")
+  iqe_detalhado =remover_espacos(iqe_detalhado, "ete_code")
+  iqe_detalhado =remover_espacos(iqe_detalhado, "cidade")
+  iqe_detalhado =remover_espacos(iqe_detalhado, "cidade_code")
+
   iqe_detalhado = iqe_detalhado[iqe_detalhado["aceito?"] == "Validado"]
+  iqe_detalhado["expurgos"] = iqe_detalhado["expurgos"].str.upper()
 
   
   ########################### NOVO #################################################
@@ -356,7 +386,26 @@ def ler_ajustar_arquivo ():
 
   ano_contratual = infos_gerais.iloc[2, 1]
 
-  mes = infos_gerais.iloc[3, 1]
+  mes_pt = infos_gerais.iloc[3, 1]
+
+  mes_pt = mes_pt.upper()
+
+  meses_pt = {
+      'JANEIRO': 'January',
+      'FEVEREIRO': 'February',
+      'MARÇO': 'March',
+      'ABRIL': 'April',
+      'MAIO': 'May',
+      'JUNHO': 'June',
+      'JULHO': 'July',
+      'AGOSTO': 'August',
+      'SETEMBRO': 'September',
+      'OUTUBRO': 'October',
+      'NOVEMBRO': 'November',
+      'DEZEMBRO': 'December'
+  }
+  
+  mes = meses_pt[mes_pt]
 
   trimestre = infos_gerais.iloc[4, 1]
 
@@ -4113,8 +4162,28 @@ def rel_iqa():
 
 
   def infos_gerais (TAB_INFO):
+    
+    mes_pt = TAB_INFO["INFORMAÇÃO"][3]
 
-    mes_ing = TAB_INFO["INFORMAÇÃO"][3]
+    mes_pt = mes_pt.upper()
+
+    meses_pt = {
+        'JANEIRO': 'January',
+        'FEVEREIRO': 'February',
+        'MARÇO': 'March',
+        'ABRIL': 'April',
+        'MAIO': 'May',
+        'JUNHO': 'June',
+        'JULHO': 'July',
+        'AGOSTO': 'August',
+        'SETEMBRO': 'September',
+        'OUTUBRO': 'October',
+        'NOVEMBRO': 'November',
+        'DEZEMBRO': 'December'
+    }
+    
+    mes_ing = meses_pt[mes_pt]
+    
     ano = TAB_INFO["INFORMAÇÃO"][1]
 
     meses = {
@@ -5765,6 +5834,26 @@ def rel_iqa():
 
     AMOSTRAS_REALIZADAS = pd.read_excel ('ATT_SQL.xlsx', sheet_name='IQA_DETALHADO')
 
+    def remover_espacos(df, coluna):
+        """Remove espaços no início e no fim dos valores de uma coluna."""
+        df[coluna] = df[coluna].str.strip()
+        return df  
+    
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "parecer")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "tipo_amostra")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "conformidade_vi")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "resultado")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "expurgos")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "analise")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "analise_code")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "saa")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "saa_code")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "municipio")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "municipio_code")
+  
+    AMOSTRAS_REALIZADAS["expurgos"] = AMOSTRAS_REALIZADAS["expurgos"].str.upper()
+
+
     
     ########################### NOVO #################################################
 
@@ -6461,7 +6550,26 @@ def rel_iqa_iqe():
   
   def infos_gerais (TAB_INFO):
 
-    mes_ing = TAB_INFO["INFORMAÇÃO"][3]
+    mes_pt = TAB_INFO["INFORMAÇÃO"][3]
+
+    mes_pt = mes_pt.upper()
+
+    meses_pt = {
+        'JANEIRO': 'January',
+        'FEVEREIRO': 'February',
+        'MARÇO': 'March',
+        'ABRIL': 'April',
+        'MAIO': 'May',
+        'JUNHO': 'June',
+        'JULHO': 'July',
+        'AGOSTO': 'August',
+        'SETEMBRO': 'September',
+        'OUTUBRO': 'October',
+        'NOVEMBRO': 'November',
+        'DEZEMBRO': 'December'
+    }
+    
+    mes_ing = meses_pt[mes_pt]
     ano = TAB_INFO["INFORMAÇÃO"][1]
 
     meses = {
@@ -9568,6 +9676,25 @@ def rel_iqa_iqe():
 
     AMOSTRAS_REALIZADAS = pd.read_excel ('ATT_SQL.xlsx', sheet_name='IQA_DETALHADO')
 
+    def remover_espacos(df, coluna):
+        """Remove espaços no início e no fim dos valores de uma coluna."""
+        df[coluna] = df[coluna].str.strip()
+        return df  
+    
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "parecer")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "tipo_amostra")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "conformidade_vi")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "resultado")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "expurgos")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "analise")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "analise_code")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "saa")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "saa_code")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "municipio")
+    AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "municipio_code")
+  
+    AMOSTRAS_REALIZADAS["expurgos"] = AMOSTRAS_REALIZADAS["expurgos"].str.upper()
+
 
     ########################### NOVO #################################################
 
@@ -9828,7 +9955,19 @@ def rel_iqa_iqe():
 
     AMOSTRAS_REALIZADAS_IQE = pd.read_excel ('ATT_SQL.xlsx', sheet_name='IQE_DETALHADO')
 
-    
+    AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "aceito?")
+    AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "conformidade_vi")
+    AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "resultado")
+    AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "expurgos")
+    AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "analise")
+    AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "analise_code")
+    AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "ETE")
+    AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQEo, "ete_code")
+    AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "cidade")
+    AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "cidade_code")
+  
+    AMOSTRAS_REALIZADAS_IQE["expurgos"] = AMOSTRAS_REALIZADAS_IQE["expurgos"].str.upper()
+
     ete_padrao = pd.read_excel("CODE.xlsx", sheet_name="ETE")
     tipo_iqe_padrao = pd.read_excel("CODE.xlsx", sheet_name="TIPO_ANALISE_IQE")
     municipio_padrao = pd.read_excel("CODE.xlsx", sheet_name="MUNICIPIO")
