@@ -4558,10 +4558,10 @@ def rel_iqa():
               '$QUADRO_NCONF_OBS': ("" if _sem_ponderacoes_conf(QUADRO_POND_NCONF) else QUADRO_POND_NCONF),
 
               '$QUADRO_NREA_VI': TAB_MUN_VI,
-              '$QUADRO_NREA_ARSAL': TAB_MUN_ARSAL,
+              '$QUADRO_NREA_ARSAL': ("" if sem_exp_rea else TAB_MUN_ARSAL),
 
               '$QUADRO_NCONF_VI': TAB_TIPO_RESUMIDA_VI,
-              '$QUADRO_NCONF_ARSAL': TAB_TIPO_FINAL,
+              '$QUADRO_NCONF_ARSAL': (TAB_TIPO_FINAL if (tem_ponderacoes_conf or tem_conversoes_conf) else ""),
 
               '$QUADRO_NCONFMUN_VI': TAB_MUN_NCONF_VI,
               '$QUADRO_NCONFMUN_ARSAL': TAB_MUN_NCONF,
@@ -7451,7 +7451,7 @@ def rel_iqa_iqe():
               '$QUADRO_NREA_OBS': QUADRO_POND_REALIZ if tem_ponderacoes_realiz_iqa else "",
               '$QUADRO_NCONF_OBS': ("" if _sem_ponderacoes_conf(QUADRO_POND_NCONF) else QUADRO_POND_NCONF),
               '$QUADRO_NREA_VI': TAB_MUN_VI,
-              '$QUADRO_NREA_ARSAL': TAB_MUN_ARSAL,
+              '$QUADRO_NREA_ARSAL': ("" if sem_exp_rea else TAB_MUN_ARSAL),
               '$QUADRO_NCONF_VI': TAB_TIPO_RESUMIDA_VI,
               '$QUADRO_NCONF_ARSAL': TAB_TIPO_FINAL,
               #'$QUADRO_NCONFMUN_VI': TAB_MUN_NCONF_VI,
