@@ -49,8 +49,8 @@ supabase: Client = create_client(url, key)
 def ler_ajustar_arquivo ():
 
   def remover_espacos(df, coluna):
-    """Remove espaços no início e no fim dos valores de uma coluna."""
-    df[coluna] = df[coluna].str.strip()
+    df = df.copy()
+    df[coluna] = df[coluna].apply(lambda x: x.strip() if isinstance(x, str) else x)
     return df
   
   infos_gerais = pd.read_excel("ATT_SQL.xlsx", sheet_name="GERAIS")
@@ -5835,9 +5835,9 @@ def rel_iqa():
     AMOSTRAS_REALIZADAS = pd.read_excel ('ATT_SQL.xlsx', sheet_name='IQA_DETALHADO')
 
     def remover_espacos(df, coluna):
-        """Remove espaços no início e no fim dos valores de uma coluna."""
-        df[coluna] = df[coluna].str.strip()
-        return df  
+      df = df.copy()
+      df[coluna] = df[coluna].apply(lambda x: x.strip() if isinstance(x, str) else x)
+      return df
     
     AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "parecer")
     AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "tipo_amostra")
@@ -9677,9 +9677,9 @@ def rel_iqa_iqe():
     AMOSTRAS_REALIZADAS = pd.read_excel ('ATT_SQL.xlsx', sheet_name='IQA_DETALHADO')
 
     def remover_espacos(df, coluna):
-        """Remove espaços no início e no fim dos valores de uma coluna."""
-        df[coluna] = df[coluna].str.strip()
-        return df  
+      df = df.copy()
+      df[coluna] = df[coluna].apply(lambda x: x.strip() if isinstance(x, str) else x)
+      return df  
     
     AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "parecer")
     AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "tipo_amostra")
