@@ -70,7 +70,7 @@ def ler_ajustar_arquivo ():
   iqa_detalhado =remover_espacos(iqa_detalhado, "municipio_code")
   
   iqa_detalhado = iqa_detalhado[iqa_detalhado["parecer"] == "Validado"]
-  iqa_detalhado["expurgos"] = iqa_detalhado["expurgos"].str.upper()
+  iqa_detalhado["expurgos"] = iqa_detalhado["expurgos"].astype("string").str.upper()
 
   iqe_detalhado = pd.read_excel("ATT_SQL.xlsx", sheet_name="IQE_DETALHADO")
   plano_iqe = pd.read_excel("ATT_SQL.xlsx", sheet_name="IQE_PLANO")
@@ -87,7 +87,7 @@ def ler_ajustar_arquivo ():
   iqe_detalhado =remover_espacos(iqe_detalhado, "cidade_code")
 
   iqe_detalhado = iqe_detalhado[iqe_detalhado["aceito?"] == "Validado"]
-  iqe_detalhado["expurgos"] = iqe_detalhado["expurgos"].str.upper()
+  iqe_detalhado["expurgos"] = iqe_detalhado["expurgos"].astype("string").str.upper()
 
   
   ########################### NOVO #################################################
@@ -5851,7 +5851,7 @@ def rel_iqa():
     AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "municipio")
     AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "municipio_code")
   
-    AMOSTRAS_REALIZADAS["expurgos"] = AMOSTRAS_REALIZADAS["expurgos"].str.upper()
+    AMOSTRAS_REALIZADAS["expurgos"] = AMOSTRAS_REALIZADAS["expurgos"].astype("string").str.upper()
 
 
     
@@ -9693,7 +9693,7 @@ def rel_iqa_iqe():
     AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "municipio")
     AMOSTRAS_REALIZADAS =remover_espacos(AMOSTRAS_REALIZADAS, "municipio_code")
   
-    AMOSTRAS_REALIZADAS["expurgos"] = AMOSTRAS_REALIZADAS["expurgos"].str.upper()
+    AMOSTRAS_REALIZADAS["expurgos"] = AMOSTRAS_REALIZADAS["expurgos"].astype("string").str.upper()
 
 
     ########################### NOVO #################################################
@@ -9966,7 +9966,7 @@ def rel_iqa_iqe():
     AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "cidade")
     AMOSTRAS_REALIZADAS_IQE =remover_espacos(AMOSTRAS_REALIZADAS_IQE, "cidade_code")
   
-    AMOSTRAS_REALIZADAS_IQE["expurgos"] = AMOSTRAS_REALIZADAS_IQE["expurgos"].str.upper()
+    AMOSTRAS_REALIZADAS_IQE["expurgos"] = AMOSTRAS_REALIZADAS_IQE["expurgos"].astype("string").str.upper()
 
     ete_padrao = pd.read_excel("CODE.xlsx", sheet_name="ETE")
     tipo_iqe_padrao = pd.read_excel("CODE.xlsx", sheet_name="TIPO_ANALISE_IQE")
